@@ -6,3 +6,4 @@
 - 需要安装到本机 VS Code 验证时，升级 `package.json` 的 `version` 后执行：
   `npx --yes @vscode/vsce package --allow-missing-repository` 和 `code --install-extension <生成的.vsix>`。
 - 不要把 Cookie、token 或本地 cookie 文本文件提交进仓库（`.gitignore` 已拦截常见模式）。
+- 历史踩坑与排障经验详见 `docs/LESSONS.md`，改代码前建议先参考。
