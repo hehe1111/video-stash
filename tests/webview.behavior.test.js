@@ -299,12 +299,13 @@ const PAGE_TEST_SCRIPT = `(async function() {
   clearSent();
   results.bentoLayoutOk = Boolean(document.querySelector('.layout-grid') && document.querySelector('.dir-card') && document.querySelector('.left-env-card') && document.querySelector('.left-cookie-card'));
 
-  // 字体大小调整按钮：大 A 增大、小 A 减小并持久化发消息
+  // 字体大小调整按钮：默认（最小档）小 A 禁用；放大后可调回默认，调回后小 A 重新禁用
+  results.fontMinusDisabledAtDefault = $('fontMinusBtn').disabled === true;
   clearSent();
   $('fontPlusBtn').click();
-  results.fontScaleUpOk = document.body.style.zoom === '1.1' && Boolean(lastMsg('saveFontScale') && lastMsg('saveFontScale').scale === 1.1);
+  results.fontScaleUpOk = document.body.style.zoom === '1.1' && $('fontMinusBtn').disabled === false && Boolean(lastMsg('saveFontScale') && lastMsg('saveFontScale').scale === 1.1);
   $('fontMinusBtn').click();
-  results.fontScaleDownOk = document.body.style.zoom === '1' && Boolean(lastMsg('saveFontScale') && lastMsg('saveFontScale').scale === 1.0);
+  results.fontScaleDownOk = document.body.style.zoom === '1' && $('fontMinusBtn').disabled === true && Boolean(lastMsg('saveFontScale') && lastMsg('saveFontScale').scale === 1.0);
 
   // 一键清空队列按钮：空闲时可点并清空全部，下载中禁用
   window.__sendFromExt({ type: 'downloadBusyState', busy: true });

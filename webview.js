@@ -41,8 +41,9 @@ let chooseDirFallbackTimer = null;
 if ($('versionTag') && INIT.version) $('versionTag').textContent = 'v' + INIT.version;
 
 // ---------- 全局字体大小缩放（等比缩放并补偿视口高度保持内部滚动） ----------
-const FONT_SCALES = [0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5];
-let fontScale = FONT_SCALES.includes(INIT.fontScale) ? INIT.fontScale : 1.0;
+// 最小档位锁在 1.0（默认字号），不允许调到比默认更小，避免文字太小看不清
+const FONT_SCALES = [1.0, 1.1, 1.2, 1.3, 1.4, 1.5];
+let fontScale = FONT_SCALES.includes(INIT.fontScale) && INIT.fontScale >= 1.0 ? INIT.fontScale : 1.0;
 
 function applyFontScale(persist) {
   document.body.style.zoom = String(fontScale);

@@ -152,7 +152,7 @@ export class PanelController {
         }
       },
       saveFontScale: async (msg) => {
-        if (typeof msg.scale === 'number' && msg.scale >= 0.7 && msg.scale <= 1.6) {
+        if (typeof msg.scale === 'number' && msg.scale >= 1.0 && msg.scale <= 1.6) {
           await ctx.workspaceState.update('fontScale', msg.scale);
         }
       },
