@@ -1,8 +1,8 @@
 /**
- * rules.js 纯函数单元测试（无需浏览器）：node tests/rules.test.js
+ * rules.js 纯函数单元测试（ES Module）：node tests/rules.test.js
  */
-const assert = require('assert');
-const rules = require('../src/webview/rules');
+import assert from 'node:assert/strict';
+import * as rules from '../src/webview/rules.js';
 
 // 1. B 站链接合法性
 assert.strictEqual(rules.isValidBiliUrl('https://www.bilibili.com/video/BV19uW76YE7B'), true);
@@ -29,7 +29,6 @@ const oneValid = rules.computeLinksView(
 assert.strictEqual(oneValid.canDownload, true);
 assert.strictEqual(oneValid.views[0].errorText, '');
 
-// 未失焦不标红；失焦后标红并保持
 const unblurredBad = rules.computeLinksView(
   [{ id: 'r1', value: 'bad-link', errorShown: false }],
   { blurredId: null, envOk: true, busy: false, locked: false }
@@ -42,7 +41,6 @@ const blurredBad = rules.computeLinksView(
 assert.strictEqual(blurredBad.views[0].errorText, '非法 B 站视频链接');
 assert.strictEqual(blurredBad.views[0].errorShown, true);
 
-// 重复链接只标后面的项
 const dup = rules.computeLinksView(
   [
     { id: 'r1', value: 'https://b23.tv/abc', errorShown: false },
@@ -54,4 +52,4 @@ assert.strictEqual(dup.views[0].errorText, '');
 assert.strictEqual(dup.views[1].errorText, '存在重复链接');
 assert.strictEqual(dup.canDownload, false);
 
-console.log('rules.test.js: all unit tests passed');
+console.log('rules.test.js (ESM): all unit tests passed');

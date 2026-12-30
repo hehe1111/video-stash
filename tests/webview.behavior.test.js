@@ -1,61 +1,78 @@
 /**
- * Webview 行为回归测试（真实 Chrome 环境）
- * 用法：
- *   node tests/webview.behavior.test.js --mode=legacy    # 重构前：仅加载 webview.js
- *   node tests/webview.behavior.test.js --mode=modular   # 重构后：加载 src/webview/*.js + webview.js
- *   node tests/webview.behavior.test.js                  # 默认自动按文件存在与否选择模式
+ * Webview 行为回归测试（真实 Chrome + 本地 HTTP 加载原生 ES Module）
+ * 用法：node tests/webview.behavior.test.js [--out=result.json]
  */
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const WebSocket = require('ws');
-const cdp = require('../cdp');
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { fileURLToPath } from 'node:url';
+import WebSocket from 'ws';
+import * as cdp from '../cdp.js';
+import { renderPanelHtml } from '../src/extension/html-template.js';
 
-const ROOT = path.resolve(__dirname, '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-function buildTestHtml(mode, initialSummary) {
-  const src = fs.readFileSync(path.join(ROOT, 'extension.js'), 'utf8');
-  const sIdx = src.indexOf('function getHtml(');
-  const eIdx = src.indexOf('async function createPanel(');
-  if (sIdx === -1 || eIdx === -1) throw new Error('未找到 getHtml');
-  const getHtml = new Function('cachedEnv', src.slice(sIdx, eIdx) + '; return getHtml;')({ goInstalled: true });
+const STUB_SCRIPT = `<script>
+  window.__sent = [];
+  window.acquireVsCodeApi = function() {
+    return { postMessage(m){ window.__sent.push(JSON.parse(JSON.stringify(m))); }, getState(){ return {}; }, setState(s){ window.__savedState = s; } };
+  };
+  window.__sendFromExt = function(data){ window.dispatchEvent(new MessageEvent('message', { data: data })); };
+</script>`;
 
-  const assetUris = { cssUri: 'vscode-webview://test/webview.css', scriptUris: ['vscode-webview://test/webview.js'] };
-  let full = getHtml({ cspSource: 'vscode-webview://test' }, assetUris, 580, '', { goInstalled: true, goVersion: 'go1.23.1', luxInstalled: true, luxVersion: 'v0.0.0' }, initialSummary);
-  full = full.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, '');
-  // 去掉 link 标签，测试统一用内联 CSS / 脚本
-  full = full.replace(/<link rel="stylesheet"[^>]*>/g, '');
+function buildTestHtmlHttp(httpPort, saved) {
+  const html = renderPanelHtml({
+    cspSource: '*',
+    cssUri: `http://127.0.0.1:${httpPort}/assets/webview.css`,
+    entryScriptUri: `http://127.0.0.1:${httpPort}/assets/webview.js`,
+    initData: {
+      leftWidth: 580,
+      envOk: true,
+      env: { goInstalled: true, goVersion: 'go1.23.1', luxInstalled: true, luxVersion: 'v0.0.0' },
+      summary: saved ? { saved: true, length: 2312 } : { saved: false },
+      dir: '',
+      verifyLine: { text: '验证状态：尚未测试', tone: '' },
+    },
+  });
+  return html
+    .replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, '')
+    .replace('</head>', STUB_SCRIPT + '</head>');
+}
 
-  // 收集需要内联的脚本文件列表
-  let scriptFiles = [];
-  full = full.replace(/<script nonce="[^"]*" src="[^"]*"><\/script>/g, '');
-  if (mode === 'legacy') {
-    scriptFiles = ['webview.js'];
-  } else {
-    scriptFiles = ['src/webview/dom.js', 'src/webview/rules.js', 'src/webview/components.js', 'webview.js'];
-  }
-
-  // 样式：重构前在 <style> 内，重构后若存在外部 css 则内联
-  const cssFile = path.join(ROOT, 'webview.css');
-  if (fs.existsSync(cssFile)) {
-    const cssText = fs.readFileSync(cssFile, 'utf8');
-    full = full.replace('<head>', '<head><style>' + cssText + '</style>');
-  }
-
-  const stub = `<script>
-    window.__sent = [];
-    window.acquireVsCodeApi = function() {
-      return { postMessage(m){ window.__sent.push(JSON.parse(JSON.stringify(m))); }, getState(){ return {}; }, setState(s){ window.__savedState = s; } };
-    };
-    window.__sendFromExt = function(data){ window.dispatchEvent(new MessageEvent('message', { data: data })); };
-  </script>`;
-  const inlineScripts = scriptFiles.map((f) => `<script>\n${fs.readFileSync(path.join(ROOT, f), 'utf8')}\n</script>`).join('\n');
-  full = full.replace('</body>', stub + inlineScripts + '</body>');
-  return full;
+function startStaticServer() {
+  return new Promise((resolve) => {
+    const server = http.createServer((req, res) => {
+      const u = new URL(req.url, 'http://127.0.0.1');
+      if (u.pathname === '/test-page') {
+        const saved = u.searchParams.get('saved') === '1';
+        const htmlPort = server.address().port;
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(buildTestHtmlHttp(htmlPort, saved));
+        return;
+      }
+      if (u.pathname.startsWith('/assets/')) {
+        const rel = decodeURIComponent(u.pathname.slice('/assets/'.length));
+        const fullPath = path.resolve(ROOT, rel);
+        if (!fullPath.startsWith(ROOT) || !fs.existsSync(fullPath)) {
+          res.writeHead(404); res.end('not found'); return;
+        }
+        const ext = path.extname(fullPath);
+        const mime = ext === '.css' ? 'text/css; charset=utf-8' : ext === '.html' ? 'text/html; charset=utf-8' : 'text/javascript; charset=utf-8';
+        res.writeHead(200, { 'Content-Type': mime, 'Access-Control-Allow-Origin': '*' });
+        res.end(fs.readFileSync(fullPath));
+        return;
+      }
+      res.writeHead(404); res.end('not found');
+    });
+    server.listen(0, '127.0.0.1', () => resolve(server));
+  });
 }
 
 // 在浏览器页面内执行的完整行为测试脚本
 const PAGE_TEST_SCRIPT = `(async function() {
+  // 等待真实 ESM 模块加载并发出 ready（最多 5 秒）
+  for (let i = 0; i < 100 && !window.__sent.some((m) => m.type === 'ready'); i++) { await new Promise((r) => setTimeout(r, 50)); }
   const results = {};
   const $ = (id) => document.getElementById(id);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -267,60 +284,61 @@ const PAGE_TEST_SCRIPT = `(async function() {
 })()`;
 
 async function main() {
-  const argMode = (process.argv.find((a) => a.startsWith('--mode=')) || '').split('=')[1];
-  const mode = argMode || (fs.existsSync(path.join(ROOT, 'src/webview/dom.js')) ? 'modular' : 'legacy');
-  // 随机选未占用的空闲端口，防止残留测试浏览器实例占用端口导致连错浏览器
-  let port = 20000 + Math.floor(Math.random() * 20000);
-  while (await cdp.isCdpAlive(port) || await cdp.isCdpAlive(port + 3)) {
-    port = 20000 + Math.floor(Math.random() * 20000);
-  }
-  const profileDir = path.join(os.tmpdir(), 'lux-test-profile-' + Date.now());
-
-  // 跑两组初始场景（Cookie 未保存 / 已保存）覆盖首屏差异
+  const mode = 'esm-module';
+  const server = await startStaticServer();
+  const httpPort = server.address().port;
   const scenarios = [];
-  let roundIdx = 0;
-  for (const saved of [false, true]) {
-    const curPort = port + roundIdx * 3;
-    roundIdx++;
-    const summary = saved ? { saved: true, length: 2312 } : { saved: false };
-    const html = buildTestHtml(mode, summary);
-    const htmlFile = path.join(os.tmpdir(), `lux-behavior-${saved ? 'saved' : 'empty'}-${curPort}.html`);
-    fs.writeFileSync(htmlFile, html);
+  const usedPorts = [];
 
-    cdp.launchBrowser({ port: curPort, profileDir: profileDir + '-' + roundIdx, url: 'file:///' + htmlFile.split(path.sep).join('/') });
-    for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 300)); if (await cdp.isCdpAlive(curPort)) break; }
-    await new Promise((r) => setTimeout(r, 1200));
+  try {
+    for (const saved of [false, true]) {
+      // 选未占用的空闲高位 CDP 端口
+      let cdpPort = 20000 + Math.floor(Math.random() * 20000);
+      while (usedPorts.includes(cdpPort) || (await cdp.isCdpAlive(cdpPort))) {
+        cdpPort = 20000 + Math.floor(Math.random() * 20000);
+      }
+      usedPorts.push(cdpPort);
+      const profileDir = path.join(os.tmpdir(), `lux-esm-test-profile-${Date.now()}-${saved ? 's' : 'e'}`);
+      const pageUrl = `http://127.0.0.1:${httpPort}/test-page?saved=${saved ? 1 : 0}`;
 
-    const targets = await (await fetch(`http://127.0.0.1:${curPort}/json/list`)).json();
-    const page = targets.find((t) => t.type === 'page' && t.url.includes(`lux-behavior-${saved ? 'saved' : 'empty'}-${curPort}.html`));
-    if (!page) throw new Error('测试页未找到');
+      cdp.launchBrowser({ port: cdpPort, profileDir, url: pageUrl });
+      for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 300)); if (await cdp.isCdpAlive(cdpPort)) break; }
+      await new Promise((r) => setTimeout(r, 800));
 
-    const ws = new WebSocket(page.webSocketDebuggerUrl);
-    await new Promise((r) => ws.on('open', r));
-    let msgId = 0;
-    const call = (expression) => new Promise((resolve, reject) => {
-      const id = ++msgId;
-      const timer = setTimeout(() => reject(new Error('CDP 执行超时')), 30000);
-      const handler = (d) => {
-        const m = JSON.parse(d.toString());
-        if (m.id === id) { clearTimeout(timer); ws.off('message', handler); resolve(m.result); }
-      };
-      ws.on('message', handler);
-      ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
-    });
+      const targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json/list`)).json();
+      const page = targets.find((t) => t.type === 'page' && t.url.startsWith(pageUrl));
+      if (!page) throw new Error('测试页未找到: ' + pageUrl);
 
-    const res = await call(PAGE_TEST_SCRIPT);
-    if (res.exceptionDetails) {
-      console.error('页面脚本异常:', JSON.stringify(res.exceptionDetails).slice(0, 1000));
+      const ws = new WebSocket(page.webSocketDebuggerUrl);
+      await new Promise((r) => ws.on('open', r));
+      let msgId = 0;
+      const call = (expression) => new Promise((resolve, reject) => {
+        const id = ++msgId;
+        const timer = setTimeout(() => reject(new Error('CDP 执行超时')), 40000);
+        const handler = (d) => {
+          const m = JSON.parse(d.toString());
+          if (m.id === id) { clearTimeout(timer); ws.off('message', handler); resolve(m.result); }
+        };
+        ws.on('message', handler);
+        ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
+      });
+
+      try {
+        const res = await call(PAGE_TEST_SCRIPT);
+        if (res.exceptionDetails) {
+          console.error('页面脚本异常:', JSON.stringify(res.exceptionDetails).slice(0, 1500));
+        }
+        scenarios.push({ saved, value: (res && res.result && res.result.value) || res });
+      } finally {
+        ws.close();
+        const ver = await (await fetch(`http://127.0.0.1:${cdpPort}/json/version`)).json();
+        const ws2 = new WebSocket(ver.webSocketDebuggerUrl);
+        ws2.on('open', () => ws2.send(JSON.stringify({ id: 1, method: 'Browser.close' })));
+        await new Promise((r) => setTimeout(r, 800));
+      }
     }
-    scenarios.push({ saved, value: (res && res.result && res.result.value) || res });
-    ws.close();
-
-    // 每轮都关闭测试浏览器，避免残留
-    const ver = await (await fetch(`http://127.0.0.1:${curPort}/json/version`)).json();
-    const ws2 = new WebSocket(ver.webSocketDebuggerUrl);
-    ws2.on('open', () => ws2.send(JSON.stringify({ id: 1, method: 'Browser.close' })));
-    await new Promise((r) => setTimeout(r, 800));
+  } finally {
+    server.close();
   }
 
   const out = { mode, scenarios };
@@ -331,7 +349,6 @@ async function main() {
   }
   console.log(outJson);
 
-  // 输出断言摘要
   let pass = 0, fail = 0;
   for (const sc of scenarios) {
     const v = sc.value || {};

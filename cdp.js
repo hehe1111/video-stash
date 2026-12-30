@@ -1,7 +1,7 @@
-const fs = require('fs');
-const path = require('path');
-const { spawn } = require('child_process');
-const WebSocket = require('ws');
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import WebSocket from 'ws';
 
 const DEFAULT_PORT = 9222;
 
@@ -190,7 +190,7 @@ async function fetchBilibiliCookies(port = DEFAULT_PORT) {
   };
 }
 
-module.exports = {
+export {
   DEFAULT_PORT,
   isCdpAlive,
   launchBrowser,

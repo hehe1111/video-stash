@@ -2,11 +2,11 @@
  * Webview 主入口（声明式单向数据流）
  * 数据流：用户事件 / 后端消息 -> 更新 state（同步 render）-> 统一把 state 映射到各组件视图模型
  */
+import * as rules from './src/webview/rules.js';
+import { createStatusLine, createProgressCard, createLinkList } from './src/webview/components.js';
+
 (function () {
   'use strict';
-
-  const { rules } = window.LuxApp;
-  const { createStatusLine, createProgressCard, createLinkList } = window.LuxApp.components;
 
   const vscode = acquireVsCodeApi();
   const $ = (id) => document.getElementById(id);
@@ -29,18 +29,21 @@
   });
 
   // ---------- 单一视图状态树 ----------
+  const initSummary = INIT.summary || { saved: false };
   const state = {
-    cookieSaved: !$('cookieGate').disabled,
-    cookieLine: { text: $('stSaved').textContent, tone: $('stSaved').className },
-    verifyLine: { text: $('stVerify').textContent, tone: $('stVerify').className },
-    summaryText: $('status').textContent,
+    cookieSaved: Boolean(initSummary.saved),
+    cookieLine: initSummary.saved
+      ? { text: 'Cookie 状态：✅ 已保存', tone: 'ok' }
+      : { text: 'Cookie 状态：❌ 未保存', tone: '' },
+    verifyLine: INIT.verifyLine || { text: '验证状态：尚未测试', tone: '' },
+    summaryText: rules.formatSummaryText(initSummary),
     verifyResult: { text: $('verifyResult').textContent, tone: $('verifyResult').className },
     cdpStatus: { text: $('cdpStatus').textContent, tone: $('cdpStatus').className },
     envChecking: false,
-    envGoLine: { text: $('stGo').textContent, tone: $('stGo').className },
-    envLuxLine: { text: $('stLux').textContent, tone: $('stLux').className },
+    envGoLine: rules.formatEnvGoLine(INIT.env || {}),
+    envLuxLine: rules.formatEnvLuxLine(INIT.env || {}),
     envOk: Boolean(INIT.envOk),
-    dir: $('dirPathInput').value,
+    dir: INIT.dir || '',
     isChoosingDir: false,
     isDownloading: false,
     isTaskBusy: false,

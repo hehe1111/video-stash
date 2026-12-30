@@ -1,23 +1,33 @@
 # 项目约定
 
-## 技术结构
-- 纯 JavaScript VS Code 插件，无编译步骤、无前端框架。
-- 后端：`extension.js`（主逻辑 + Webview HTML 骨架）与 `cdp.js`（CDP 客户端）。
-- 前端样式：独立在 `webview.css`（通过 `<link>` 引入，不要写进模板字符串）。
-- 前端脚本采用声明式结构，普通 `<script>` 按序加载并挂在 `window.LuxApp` 下：
-  - `src/webview/dom.js`：声明式 `h()` / `s()` 节点与 SVG 图标工厂（禁止再用 `innerHTML` 拼接 HTML/SVG 字符串）。
-  - `src/webview/rules.js`：纯函数规则与视图派生（无 DOM，可在 Node 直接 require 单测）。
-  - `src/webview/components.js`：声明式 UI 组件（接收 viewModel 幂等 `render`，状态不进 DOM dataset）。
-  - `webview.js`：主入口，集中 `state` + 同步 `setState` + 统一 `render()` + 声明式消息路由表（只改 state，不散落操作 DOM）。
-  - 注意：不要把正则或业务脚本放进 `getHtml` 模板字符串里（外层模板会吞反斜杠导致 SyntaxError）。
+## 技术栈与模块规范
+- **全 ESM（ES Modules）**：`package.json` 含 `"type": "module"`，`engines.vscode` 为 `^1.98.0`（VS Code 自 1.98 起支持 ESM 扩展）。所有 `.js`（后端、前端、测试）均使用 `import` / `export`，**禁止再使用 `require` 或 `module.exports`**。
+- Node 内置模块导入建议写 `'node:fs'`、`'node:path'` 等；引入 VS Code API 统一写 `import * as vscode from 'vscode'`。
+
+## 代码结构
+- **插件入口**：根目录 `extension.js`（薄入口，只导出 `activate` / `deactivate` 并装配 PanelController）。
+- **后端模块**（`src/extension/`）：
+  - `env-check.js`：本机 Go / Lux 环境检测（同步首屏直出与异步并行检测共用候选配置）。
+  - `cookie-store.js`：SecretStorage 读写封装、Cookie 摘要、`nav` 接口登录验证。
+  - `cdp-login.js`：受控 Chrome 启动/复用、CDP 抓取 Cookie、自动监听轮询与 Cookie 回灌。
+  - `lux-runner.js`：Lux 格式探测选最高清、下载子进程管理、`\r` 日志状态机解析、行级终止（`LuxRunner` 类 + 纯函数导出）。
+  - `html-template.js`：读取 `src/panel.html` 并用 `split().join()` 替换纯占位符（禁止用含 `$` 未防护的字符串 replace 直接拼用户数据）。
+  - `panel-controller.js`：面板生命周期与前后端消息路由（`messageHandlers` 映射表，不用大 switch）。
+- **页面模板与样式**：`src/panel.html`（纯静态 HTML 骨架 + `__CSP_SOURCE__` / `__NONCE__` / `__CSS_URI__` / `__INIT_SCRIPT__` / `__MODULE_SCRIPT__` 占位符，禁止在 HTML 标签里拼 JS 表达式）、`webview.css`。
+- **CDP 工具**：`cdp.js`（ESM，依赖 `ws`）。
+- **前端模块**（原生 ESM，`<script type="module">` 加载入口 `webview.js`，内部 `import` 依赖）：
+  - `src/webview/dom.js`：声明式 `h()` / `s()` 与 SVG 图标工厂（禁止 `innerHTML` 拼 HTML 字符串）。
+  - `src/webview/rules.js`：纯函数规则与视图派生（无 DOM，Node 可直接 `import` 单测）。
+  - `src/webview/components.js`：声明式组件（接收 viewModel 幂等 `render`）。
+  - `webview.js`：入口，单一 `state` + 同步 `setState` + 统一 `render()` + 消息路由表（从 `window.__INIT_STATE__` 初始化首帧状态）。
 
 ## 修改与提交纪律
 - **每次修改代码后，都必须执行 git commit 提交改动**（不要只改文件或只打包安装不提交）。
-- 提交前必须通过语法检查与测试：
-  - `node --check extension.js` 及所有前端 `.js` 文件
-  - `node tests/rules.test.js`（纯函数单元测试）
-  - `node tests/webview.behavior.test.js`（真实 Chrome 行为回归测试）
-- 需要安装到本机 VS Code 验证时，升级 `package.json` 的 `version` 后执行：
-  `npx --yes @vscode/vsce package --allow-missing-repository` 和 `code --install-extension <生成的.vsix>`，并提醒用户 `Reload Window` 后才生效。
-- 不要把 Cookie、token 或本地 cookie 文本文件提交进仓库（`.gitignore` 已拦截常见模式）。
-- 历史踩坑与排障经验详见 `docs/LESSONS.md`，改代码前建议先参考。
+- 提交前必须通过：
+  - `node --check` 检查所有后端/前端 `.js` 文件
+  - `node tests/rules.test.js`（ESM 纯函数单测）
+  - `node tests/webview.behavior.test.js`（本地 HTTP 加载原生 ESM 模块 + 真实 Chrome 行为回归测试；测试自带空闲端口选择与浏览器清理）
+- 安装本机验证：升 `package.json` 的 `version` → `npx --yes @vscode/vsce package --allow-missing-repository` → `code --install-extension <vsix>` → 提醒用户 **`Reload Window`**（VS Code 不重载会继续跑内存里的旧扩展代码）。
+- 保持项目目录下只保留最新版本的 `.vsix` 包（旧版清理掉）。
+- 不要把 Cookie、token 提交进仓库（`.gitignore` 已拦截常见模式）。
+- 历史踩坑复盘见 `docs/LESSONS.md`。
