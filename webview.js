@@ -152,7 +152,7 @@ function render() {
   const rowIds = linkList.getRowIds();
   $('emptyQueueTip').style.display = rowIds.length === 0 ? 'block' : 'none';
   $('queueCountLabel').textContent = rowIds.length + ' 个任务';
-  $('clearQueueBtn').disabled = locked || rowIds.length === 0;
+  $('clearQueueBtn').disabled = rowIds.length === 0;
 }
 
 function setState(patch) {
@@ -192,9 +192,8 @@ const COMMAND_BINDINGS = [
     addFromQuickInput();
   }],
   ['clearQueueBtn', 'click', () => {
-    if (isLocked(state)) return;
-    linkList.clear();
-    render();
+    if (linkList.getRowIds().length === 0) return;
+    send({ type: 'requestClearQueue' });
   }],
   ['downloadBtn', 'click', () => {
     const rows = linkList.getRowsData();
@@ -344,6 +343,10 @@ const messageHandlers = {
   },
   downloadBusyState(msg) {
     setState({ isTaskBusy: Boolean(msg.busy) });
+  },
+  queueCleared() {
+    linkList.clear();
+    setState({ isDownloading: false, isTaskBusy: false });
   },
   envChecking() {
     setState({ envChecking: true });

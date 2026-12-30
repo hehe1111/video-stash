@@ -164,6 +164,19 @@ export class LuxRunner {
     });
   }
 
+  /** 是否有正在下载中的子进程 */
+  isDownloadingNow() {
+    return this.runningIds.size > 0;
+  }
+
+  /** 取消队列里全部未完成任务（排队中的直接跳过，运行中的杀进程树） */
+  cancelAll() {
+    for (const t of this.activeTasks) {
+      t.cancelled = true;
+      if (t.activeChild && t.activeChild.pid) killProcessTree(t.activeChild.pid);
+    }
+  }
+
   /** 取消指定行 id 的任务（排队中的直接标记跳过，运行中的杀进程树） */
   cancel(id) {
     const key = String(id || '');

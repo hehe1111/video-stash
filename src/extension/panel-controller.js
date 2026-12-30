@@ -206,6 +206,19 @@ export class PanelController {
           await vscode.env.openExternal(vscode.Uri.file(dir));
         }
       },
+      requestClearQueue: async () => {
+        // 有正在下载中的任务时先二次确认，确认后连同后台下载一起终止并清空
+        if (this.luxRunner.isDownloadingNow()) {
+          const pick = await vscode.window.showWarningMessage(
+            '当前有任务正在下载中。清空队列将同时终止正在下载的任务，确定清空全部队列吗？',
+            { modal: true },
+            '清空并终止'
+          );
+          if (pick !== '清空并终止') return;
+        }
+        this.luxRunner.cancelAll();
+        this.post({ type: 'queueCleared' });
+      },
       cancelDownload: async (msg) => {
         if (this.luxRunner.cancel(msg.id)) {
           this.postCdpStatus('已发送终止指令，正在停止对应下载进程…');

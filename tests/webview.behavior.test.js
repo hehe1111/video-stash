@@ -307,15 +307,14 @@ const PAGE_TEST_SCRIPT = `(async function() {
   $('fontMinusBtn').click();
   results.fontScaleDownOk = document.body.style.zoom === '1' && $('fontMinusBtn').disabled === true && Boolean(lastMsg('saveFontScale') && lastMsg('saveFontScale').scale === 1.0);
 
-  // 一键清空队列按钮：空闲时可点并清空全部，下载中禁用
+  // 一键清空队列按钮：只要队列非空下载中也保持可点；点击请求后端确认，收到 queueCleared 后清空全部
   window.__sendFromExt({ type: 'downloadBusyState', busy: true });
-  const busyClearDisabled = $('clearQueueBtn').disabled === true;
-  window.__sendFromExt({ type: 'downloadBusyState', busy: false });
-  $('quickLinkInput').value = 'https://b23.tv/clear1';
-  $('addLinkBtn').click();
-  const enabledBeforeClear = !$('clearQueueBtn').disabled;
+  const busyClearEnabled = $('clearQueueBtn').disabled === false;
+  clearSent();
   $('clearQueueBtn').click();
-  results.clearQueueBtnOk = busyClearDisabled && enabledBeforeClear && document.querySelectorAll('.link-item').length === 0 && $('clearQueueBtn').disabled === true;
+  const sentReq = Boolean(lastMsg('requestClearQueue')) && document.querySelectorAll('.link-item').length > 0;
+  window.__sendFromExt({ type: 'queueCleared' });
+  results.clearQueueBtnOk = busyClearEnabled && sentReq && document.querySelectorAll('.link-item').length === 0 && $('clearQueueBtn').disabled === true;
   // 恢复一条合法卡片供环境检查等断言不受影响（本段已接近末尾，仍保持队列干净即可）
   window.__sendFromExt({ type: 'envStatus', env: { goInstalled: true, luxInstalled: true, goVersion: 'go1.23.1' } });
 

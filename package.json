@@ -2,7 +2,7 @@
   "name": "lux-bilibili",
   "displayName": "Lux Bilibili Cookie",
   "description": "验证在 VS Code 中获取 B 站 Cookie，并传给 Lux 下载",
-  "version": "0.15.1",
+  "version": "0.15.2",
   "publisher": "local",
   "type": "module",
   "engines": {

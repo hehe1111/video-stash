@@ -108,7 +108,30 @@ async function main() {
   assert.strictEqual(res2.cancelCount, 1, '取消行应计入 cancelCount 而非 failCount');
   assert.strictEqual(runner.isBusy(), false, '全部结束后不应再处于 busy 状态');
 
-  console.log(`serial-queue.test.js: all passed（5 任务串行最大并发=1，排队取消零偷跑，区间数=${intervals.length}）`);
+  // 3. cancelAll：清空队列时把所有正在下载与排队的任务一并终止，后续不再有进程启动
+  fs.writeFileSync(timelineFile, '');
+  const b3 = runner.runBatch(
+    [
+      { id: 'z1', url: 'https://www.bilibili.com/video/BVz1' },
+      { id: 'z2', url: 'https://www.bilibili.com/video/BVz2' },
+      { id: 'z3', url: 'https://www.bilibili.com/video/BVz3' },
+    ],
+    outDir,
+    'cookie'
+  );
+  await new Promise((r) => setTimeout(r, 150)); // 等第 1 个任务已进入下载阶段
+  assert.strictEqual(runner.isDownloadingNow(), true, '此时应有正在下载任务触发二次确认');
+  runner.cancelAll();
+  const res3 = await b3;
+  await new Promise((r) => setTimeout(r, 500));
+  const rawLines3 = fs.readFileSync(timelineFile, 'utf8').trim().split('\n').filter(Boolean);
+  const startedTags = rawLines3.filter((l) => l.startsWith('START ')).map((l) => l.split(' ')[1]);
+  assert.deepStrictEqual(startedTags, ['BVz1'], 'cancelAll 后只启动过第一个任务，其余两个排队任务均未启动');
+  assert.strictEqual(res3.failCount, 0, '取消的任务不计为失败');
+  assert.strictEqual(res3.cancelCount, 3, '3 个任务全部计入取消');
+  assert.strictEqual(runner.isBusy(), false, 'cancelAll 后队列最终空闲');
+
+  console.log(`serial-queue.test.js: all passed（串行并发=1，排队取消零偷跑，cancelAll 全清有效）`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
