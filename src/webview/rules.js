@@ -5,6 +5,8 @@
 export function isValidBiliUrl(val) {
   const v = (val || '').trim();
   if (!v) return false;
+  // URL 内部不允许有空白字符（若把多个链接挤在同一行如空格分隔，直接判为非法）
+  if (/\s/.test(v)) return false;
   try {
     const u = new URL(v);
     const host = u.hostname.toLowerCase();
@@ -18,6 +20,15 @@ export function isValidBiliUrl(val) {
   } catch {
     return false;
   }
+}
+
+/** 解析多行链接输入：按换行分隔，每行一个链接，忽略中间多余空行 */
+export function parseLinkInput(raw) {
+  return String(raw || '')
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 export function normalizeLinkKey(v) {

@@ -14,6 +14,23 @@ assert.strictEqual(rules.isValidBiliUrl('https://example.com/video/BV19uW76YE7B'
 assert.strictEqual(rules.isValidBiliUrl(''), false);
 assert.strictEqual(rules.isValidBiliUrl('not a url'), false);
 
+// 同一行挤多个链接（空格分隔）判为非法
+assert.strictEqual(rules.isValidBiliUrl('https://www.bilibili.com/video/BV19uW76YE7B https://www.bilibili.com/video/BV1LBkYzyEiL'), false);
+
+// parseLinkInput 多行切分与空行忽略
+assert.deepStrictEqual(
+  rules.parseLinkInput('https://www.bilibili.com/video/BV19uW76YE7B\r\n\r\n  https://www.bilibili.com/video/BV1LBkYzyEiL  \n\nhttps://www.bilibili.com/video/BV1x1CgzeEjC'),
+  [
+    'https://www.bilibili.com/video/BV19uW76YE7B',
+    'https://www.bilibili.com/video/BV1LBkYzyEiL',
+    'https://www.bilibili.com/video/BV1x1CgzeEjC',
+  ]
+);
+assert.deepStrictEqual(rules.parseLinkInput('\n\n  \n'), []);
+assert.deepStrictEqual(rules.parseLinkInput('https://www.bilibili.com/video/BV19uW76YE7B https://www.bilibili.com/video/BV1LBkYzyEiL'), [
+  'https://www.bilibili.com/video/BV19uW76YE7B https://www.bilibili.com/video/BV1LBkYzyEiL',
+]);
+
 // 2. 粘贴 Cookie 门槛
 assert.strictEqual(rules.isPasteCookieReady('SESSDATA=' + 'a'.repeat(20)), true);
 assert.strictEqual(rules.isPasteCookieReady('short=1'), false);

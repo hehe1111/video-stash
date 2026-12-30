@@ -78,12 +78,12 @@ input.dir-input:disabled { opacity: 0.55; }
 .queue-head .title { font-size: 14px; font-weight: 600; color: #e6edf3; }
 .queue-head .desc { font-size: 11px; color: #7d8590; font-weight: 400; margin-left: 10px; }
 
-.composer { display: flex; gap: 9px; margin-bottom: 14px; }
-.composer input { flex: 1; min-width: 0; background: rgba(11,14,20,0.75); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 10px 14px; color: #e6edf3; font-size: 12.5px; outline: none; }
-.composer input:focus { border-color: rgba(56,189,248,0.5); }
-.composer input:disabled { opacity: 0.5; }
-.composer .btn { padding: 0 15px; }
-.composer .btn.primary { padding: 0 22px; font-size: 13px; }
+.composer { display: flex; align-items: stretch; gap: 9px; margin-bottom: 14px; }
+.composer textarea { flex: 1; min-width: 0; height: 40px; min-height: 40px; resize: none; background: rgba(11,14,20,0.75); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 9px 13px; color: #e6edf3; font-size: 12px; font-family: Consolas, "Microsoft YaHei", sans-serif; line-height: 1.45; outline: none; box-sizing: border-box; }
+.composer textarea:focus { border-color: rgba(56,189,248,0.5); }
+.composer textarea:disabled { opacity: 0.5; }
+.composer .btn { padding: 0 15px; align-self: flex-start; height: 40px; }
+.composer .btn.primary { padding: 0 20px; font-size: 13px; }
 
 .empty-tip { color: #5c6675; font-size: 12px; text-align: center; padding: 40px 0; border: 1px dashed rgba(255,255,255,0.06); border-radius: 12px; }
 

@@ -178,23 +178,35 @@ for (const [id, eventName, handler] of COMMAND_BINDINGS) {
   if (el) el.addEventListener(eventName, handler);
 }
 
-// 唯一添加入口：上方输入框（点击「添加链接」或回车），添加后清空方便连续输入
+// 多行输入框高度自适应（平时紧凑，粘贴多行时展开，添加后收回）
+function resizeQuickInput() {
+  const el = $('quickLinkInput');
+  el.style.height = '40px';
+  if (el.value) el.style.height = Math.max(40, Math.min(220, el.scrollHeight + 4)) + 'px';
+}
+
+// 唯一添加入口：上方多行输入框，按换行拆成多个任务加入队列（忽略多余空行）
 function addFromQuickInput() {
   if (isLocked(state)) return;
   const input = $('quickLinkInput');
-  const val = input.value.trim();
-  if (!val) {
+  const lines = rules.parseLinkInput(input.value);
+  if (lines.length === 0) {
     input.focus();
     return;
   }
-  linkList.addRow(val);
+  for (const line of lines) {
+    linkList.addRow(line);
+  }
   input.value = '';
+  resizeQuickInput();
   render();
   input.focus();
 }
 
+$('quickLinkInput').addEventListener('input', resizeQuickInput);
 $('quickLinkInput').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') {
+  // 普通回车正常换行；Ctrl+Enter 快捷添加
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
     addFromQuickInput();
   }

@@ -201,11 +201,26 @@ const PAGE_TEST_SCRIPT = `(async function() {
   dupItem.querySelector('.del-btn').click();
   results.deleteRowRemovesDom = document.querySelectorAll('.link-item').length === 1 && $('downloadBtn').disabled === false;
 
-  // 回车添加 b23.tv 合法链接
+  // Ctrl+Enter 添加 b23.tv 合法链接
   $('quickLinkInput').value = 'https://b23.tv/abc123';
-  $('quickLinkInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  $('quickLinkInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
   results.b23Valid = document.querySelectorAll('.link-item').length === 2 && document.querySelectorAll('.link-item')[1].querySelector('.link-readonly').textContent === 'https://b23.tv/abc123' && $('downloadBtn').disabled === false;
   document.querySelectorAll('.link-item')[1].querySelector('.del-btn').click();
+
+  // 一次粘贴多行链接（含多余空行），点击添加拆成多个任务卡片
+  $('quickLinkInput').value = [
+    'https://www.bilibili.com/video/BV1LBkYzyEiL',
+    '',
+    'https://www.bilibili.com/video/BV1x1CgzeEjC',
+    'https://www.bilibili.com/video/BV19uW76YE7B https://www.bilibili.com/video/BV1i1CFz9E8k'
+  ].join(String.fromCharCode(10));
+  $('addLinkBtn').click();
+  const batchItems = Array.from(document.querySelectorAll('.link-item'));
+  results.batchSplitIntoRows = batchItems.length === 4;
+  results.batchIgnoresBlankAndFlagsInlineDup = batchItems[2].querySelector('.link-readonly').textContent === 'https://www.bilibili.com/video/BV1x1CgzeEjC' && batchItems[3].querySelector('.link-err').textContent === '非法 B 站视频链接' && $('downloadBtn').disabled === true;
+  // 清理多行测试卡片，仅保留初始合法 item0 供后续下载测试
+  batchItems.slice(1).forEach((it) => it.querySelector('.del-btn').click());
+  results.cleanupBatchRestoreDownload = document.querySelectorAll('.link-item').length === 1 && $('downloadBtn').disabled === false;
 
   // 9. 批量下载生命周期、锁定、状态图标、重试、终止、进度展示、结束解锁
   clearSent();
