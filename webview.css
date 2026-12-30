@@ -80,7 +80,8 @@ input.dir-input:disabled { opacity: 0.55; }
 .queue-head .title { font-size: 14px; font-weight: 600; color: #e6edf3; }
 .queue-head .desc { font-size: 11px; color: #7d8590; font-weight: 400; margin-left: 10px; }
 
-.dedupe-notice { position: absolute; right: 92px; top: 50%; transform: translateY(-50%); margin: 0; padding: 3px 10px; border-radius: 7px; font-size: 11px; font-weight: 500; color: #fbbf24; background: rgba(245,158,11,0.13); border: 1px solid rgba(245,158,11,0.35); white-space: nowrap; pointer-events: none; z-index: 5; }
+.queue-title-wrap { position: relative; display: inline-block; }
+.dedupe-notice { position: absolute; left: calc(100% + 18px); right: auto; top: 50%; transform: translateY(-50%); margin: 0; padding: 3px 10px; border-radius: 7px; font-size: 11px; font-weight: 500; color: #fbbf24; background: rgba(245,158,11,0.13); border: 1px solid rgba(245,158,11,0.35); white-space: nowrap; pointer-events: none; z-index: 5; }
 .dedupe-notice.blinking { animation: dedupeBlink 0.6s ease-in-out 5; }
 @keyframes dedupeBlink {
   0%, 100% { opacity: 1; }
