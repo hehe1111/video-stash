@@ -1,3 +1,7 @@
 .vscode/**
 *.vsix
 **/*.map
+tests/**
+docs/**
+AGENTS.md
+.gitignore

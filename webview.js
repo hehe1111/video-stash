@@ -1,457 +1,385 @@
-const vscode = acquireVsCodeApi();
-  const $ = (id) => document.getElementById(id);
+/**
+ * Webview 主入口（声明式单向数据流）
+ * 数据流：用户事件 / 后端消息 -> 更新 state（同步 render）-> 统一把 state 映射到各组件视图模型
+ */
+(function () {
+  'use strict';
 
-  // 左右分栏拖拽（左栏默认 380px，最小 280px，记住用户拖好的宽度）
+  const { rules } = window.LuxApp;
+  const { createStatusLine, createProgressCard, createLinkList } = window.LuxApp.components;
+
+  const vscode = acquireVsCodeApi();
+  const $ = (id) => document.getElementById(id);
+  const send = (msg) => vscode.postMessage(msg);
+  const INIT = window.__INIT_STATE__ || {};
+
   const MIN_LEFT = 580;
   const DEFAULT_LEFT = 580;
-  const leftCol = document.querySelector('.left-col');
-  const divider = $('divider');
-  const initialW = (window.__INIT_STATE__ && window.__INIT_STATE__.leftWidth) || DEFAULT_LEFT;
-  let currentLeftW = Math.max(MIN_LEFT, initialW);
 
-  const applyLeftWidth = (w) => {
-    leftCol.style.flex = '0 0 ' + w + 'px';
-    divider.title = '左栏宽度: ' + w + 'px（拖拽调整）';
-    $('widthTip').textContent = w + 'px';
+  // ---------- 组件实例 ----------
+  const goLine = createStatusLine($('stGo'));
+  const luxLine = createStatusLine($('stLux'));
+  const progressCard = createProgressCard({
+    card: $('dlProgressCard'),
+    title: $('dlProgTitle'),
+    format: $('dlProgFormat'),
+    fill: $('dlProgFill'),
+    pct: $('dlProgPct'),
+    meta: $('dlProgMeta'),
+  });
+
+  // ---------- 单一视图状态树 ----------
+  const state = {
+    cookieSaved: !$('cookieGate').disabled,
+    cookieLine: { text: $('stSaved').textContent, tone: $('stSaved').className },
+    verifyLine: { text: $('stVerify').textContent, tone: $('stVerify').className },
+    summaryText: $('status').textContent,
+    verifyResult: { text: $('verifyResult').textContent, tone: $('verifyResult').className },
+    cdpStatus: { text: $('cdpStatus').textContent, tone: $('cdpStatus').className },
+    envChecking: false,
+    envGoLine: { text: $('stGo').textContent, tone: $('stGo').className },
+    envLuxLine: { text: $('stLux').textContent, tone: $('stLux').className },
+    envOk: Boolean(INIT.envOk),
+    dir: $('dirPathInput').value,
+    isChoosingDir: false,
+    isDownloading: false,
+    isTaskBusy: false,
+    progress: { visible: false, title: '准备下载…', formatText: '', percent: 0, percentText: '0%', metaText: '' },
+    logText: '暂无下载任务',
   };
-  applyLeftWidth(currentLeftW);
 
-  divider.addEventListener('mousedown', (e) => {
-    e.preventDefault();
-    const startX = e.clientX;
-    const startW = leftCol.getBoundingClientRect().width;
-    divider.classList.add('dragging');
-    document.body.style.userSelect = 'none';
-    document.body.style.cursor = 'col-resize';
-
-    const onMove = (ev) => {
-      const maxLeft = Math.max(MIN_LEFT, window.innerWidth - 420);
-      currentLeftW = Math.min(maxLeft, Math.max(MIN_LEFT, Math.round(startW + (ev.clientX - startX))));
-      applyLeftWidth(currentLeftW);
-      // 拖拽时读取真实渲染宽度回显，确保所见即所得
-      const actualW = Math.round(leftCol.getBoundingClientRect().width);
-      divider.title = '左栏宽度: ' + actualW + 'px（拖拽调整）';
-      $('widthTip').textContent = actualW + 'px';
-    };
-    const onUp = () => {
-      divider.classList.remove('dragging');
-      document.body.style.userSelect = '';
-      document.body.style.cursor = '';
-      document.removeEventListener('mousemove', onMove);
-      document.removeEventListener('mouseup', onUp);
-      vscode.setState({ leftWidth: currentLeftW });
-      vscode.postMessage({ type: 'saveLeftWidth', width: currentLeftW });
-    };
-    document.addEventListener('mousemove', onMove);
-    document.addEventListener('mouseup', onUp);
-  });
-
-  // Tab 切换，默认打开第一个「自动抓取 Cookie」
-  const tabBtns = document.querySelectorAll('.tab-btn');
-  tabBtns.forEach((btn) => {
-    btn.onclick = () => {
-      tabBtns.forEach((b) => b.classList.remove('active'));
-      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
-      btn.classList.add('active');
-      $('panel-' + btn.dataset.tab).classList.add('active');
-    };
-  });
-
-  $('launchCdp').onclick = () => vscode.postMessage({ type: 'launchCdp' });
-  $('fetchNow').onclick = () => vscode.postMessage({ type: 'fetchNow' });
-  $('importFile').onclick = () => vscode.postMessage({ type: 'importCookieFile' });
-  $('stopPoll').onclick = () => vscode.postMessage({ type: 'stopPoll' });
-  $('openBili') && ($('openBili').onclick = () => vscode.postMessage({ type: 'openBilibili' }));
-
-  // 手动粘贴：输入/粘贴停止 0.8 秒后自动保存并验证
+  // 一次性瞬态标记：本次 render 由哪个输入框的 blur 触发（render 后即清空）
+  let pendingBlurRowId = null;
   let pasteTimer = null;
+  let chooseDirFallbackTimer = null;
+
+  function isLocked(stateObj) {
+    return Boolean(stateObj.isDownloading || stateObj.isTaskBusy);
+  }
+
+  // ---------- 链接行组件（事件回调只更新状态并触发 render） ----------
+  const rowCallbacks = {
+    onBlur(id) {
+      pendingBlurRowId = id;
+      render();
+    },
+    onInput() {
+      render();
+    },
+    onClear(id) {
+      linkList.setInputValue(id, '');
+      linkList.setErrorShownFlag(id, false);
+      render();
+      linkList.focusRow(id);
+    },
+    onDelete(id) {
+      linkList.removeRow(id);
+      render();
+    },
+    onCancel(id) {
+      // 防连点已在组件内置灰，这里只发消息（等待后端回 cancelled 状态）
+      send({ type: 'cancelDownload', id });
+    },
+    onRetry(id) {
+      const url = linkList.getInputValue(id).trim();
+      const dir = state.dir.trim();
+      if (!url || !dir) return;
+      linkList.setTaskStatus(id, 'running');
+      state.logText = '';
+      state.progress = { ...state.progress, visible: true, title: '正在重试：' + url, percent: 0, percentText: '0%', metaText: '' };
+      $('dlLogFold').open = true;
+      render();
+      send({ type: 'retryOne', id, url, dir });
+    },
+  };
+
+  const linkList = createLinkList($('linksContainer'), rowCallbacks);
+
+  // ---------- 声明式统一渲染函数：state -> 所有组件 ----------
+  function render() {
+    const locked = isLocked(state);
+    const dirText = state.dir.trim();
+
+    // 左栏门控与控件锁定
+    $('cookieGate').disabled = !state.cookieSaved;
+    $('dirGate').disabled = !dirText;
+    $('openDirBtn').disabled = !dirText;
+    $('chooseDir').disabled = locked || state.isChoosingDir;
+    $('dirPathInput').disabled = locked;
+    $('addLinkBtn').disabled = locked;
+    $('chooseDirLabel').textContent = state.isChoosingDir ? '正在打开…' : '选择保存目录';
+    $('dirSpin').style.display = state.isChoosingDir ? 'inline-block' : 'none';
+    if ($('dirPathInput').value !== state.dir) $('dirPathInput').value = state.dir;
+
+    // 环境与 Cookie 状态行
+    goLine.render(state.envChecking ? { text: 'Go 环境：正在重新检测…', loading: true } : state.envGoLine);
+    luxLine.render(state.envChecking ? { text: 'Lux 工具：正在重新检测…', loading: true } : state.envLuxLine);
+    $('recheckEnvBtn').disabled = state.envChecking;
+    $('recheckSpin').style.display = state.envChecking ? 'inline-block' : 'none';
+    $('recheckLabel').textContent = state.envChecking ? '检测中…' : '重新检测';
+
+    $('stSaved').textContent = state.cookieLine.text;
+    $('stSaved').className = state.cookieLine.tone;
+    $('stVerify').textContent = state.verifyLine.text;
+    $('stVerify').className = state.verifyLine.tone;
+
+    // 通用状态输出
+    $('status').textContent = state.summaryText;
+    $('verifyResult').textContent = state.verifyResult.text;
+    $('verifyResult').className = state.verifyResult.tone;
+    $('cdpStatus').textContent = state.cdpStatus.text;
+    $('cdpStatus').className = state.cdpStatus.tone;
+
+    // 进度卡片与日志
+    progressCard.render(state.progress);
+    $('luxLog').textContent = state.logText;
+
+    // 链接列表视图派生（纯函数计算错误与下载可用态）
+    const rowsData = linkList.getRowsData();
+    const { views, canDownload } = rules.computeLinksView(rowsData, {
+      blurredId: pendingBlurRowId,
+      envOk: state.envOk,
+      busy: isLocked(state),
+      locked,
+    });
+    pendingBlurRowId = null;
+
+    // 把每行的任务状态合并进视图模型一次性下发
+    const taskStatusMap = new Map(rowsData.map((r) => [r.id, r.taskStatus]));
+    linkList.renderViews(views.map((v) => ({ ...v, locked, taskStatus: taskStatusMap.get(v.id) || '' })));
+    $('downloadBtn').disabled = !canDownload;
+  }
+
+  function setState(patch) {
+    Object.assign(state, patch);
+    render();
+  }
+
+  function postCdpStatusLocal(text, ok) {
+    setState({ cdpStatus: { text: 'CDP 状态：' + text, tone: ok ? 'ok' : '' } });
+  }
+
+  // ---------- 声明式按钮命令绑定表 ----------
+  const COMMAND_BINDINGS = [
+    ['launchCdp', 'click', () => send({ type: 'launchCdp' })],
+    ['fetchNow', 'click', () => send({ type: 'fetchNow' })],
+    ['importFile', 'click', () => send({ type: 'importCookieFile' })],
+    ['stopPoll', 'click', () => send({ type: 'stopPoll' })],
+    ['verifySaved', 'click', () => send({ type: 'verifySaved' })],
+    ['copyLux', 'click', () => send({ type: 'copyLux' })],
+    ['clearCookie', 'click', () => send({ type: 'clear' })],
+    ['recheckEnvBtn', 'click', () => {
+      setState({ envOk: false, envChecking: true });
+      send({ type: 'recheckEnv' });
+    }],
+    ['openDirBtn', 'click', () => {
+      const dir = state.dir.trim();
+      if (dir) send({ type: 'openDir', dir });
+    }],
+    ['chooseDir', 'click', () => {
+      if (isLocked(state)) return;
+      setState({ isChoosingDir: true, cdpStatus: { text: 'CDP 状态：已点击选择目录，正在请求打开系统目录窗口…（若未看到弹窗，请按 Alt+Tab 查看是否被其他窗口遮挡）', tone: '' } });
+      send({ type: 'chooseDir', currentDir: state.dir.trim() });
+      clearTimeout(chooseDirFallbackTimer);
+      chooseDirFallbackTimer = setTimeout(() => setState({ isChoosingDir: false }), 15000);
+    }],
+    ['addLinkBtn', 'click', () => {
+      linkList.addRow();
+      render();
+    }],
+    ['downloadBtn', 'click', () => {
+      const rows = linkList.getRowsData();
+      const dir = state.dir.trim();
+      const urls = rows.map((r) => r.value.trim());
+      if (!dir || rows.length === 0 || !urls.every(rules.isValidBiliUrl)) return;
+      rows.forEach((r) => linkList.setTaskStatus(r.id, 'running'));
+      setState({
+        isDownloading: true,
+        logText: '',
+        progress: { ...state.progress, visible: true, title: '准备下载…（共 ' + rows.length + ' 个任务）', formatText: '', percent: 0, percentText: '0%', metaText: '' },
+      });
+      send({ type: 'download', items: rows.map((r) => ({ id: r.id, url: r.value.trim() })), dir });
+    }],
+  ];
+
+  for (const [id, eventName, handler] of COMMAND_BINDINGS) {
+    const el = $(id);
+    if (el) el.addEventListener(eventName, handler);
+  }
+
+  // ---------- 输入事件 ----------
   $('cookieInput').addEventListener('input', () => {
     clearTimeout(pasteTimer);
     pasteTimer = setTimeout(() => {
       const cookie = $('cookieInput').value.trim();
-      if (cookie.length > 20 && cookie.includes('=')) {
-        $('verifyResult').textContent = '正在验证粘贴的 Cookie…';
-        vscode.postMessage({ type: 'saveAndVerify', cookie });
+      if (rules.isPasteCookieReady(cookie)) {
+        setState({ verifyResult: { ...state.verifyResult, text: '正在验证粘贴的 Cookie…' } });
+        send({ type: 'saveAndVerify', cookie });
       }
     }, 800);
   });
-  $('verifySaved').onclick = () => vscode.postMessage({ type: 'verifySaved' });
-  $('copyLux').onclick = () => vscode.postMessage({ type: 'copyLux' });
-  $('clearCookie').onclick = () => vscode.postMessage({ type: 'clear' });
 
-  window.addEventListener('message', (e) => {
-    const msg = e.data;
-    if (msg.type === 'summary') {
-      $('status').textContent = msg.summary.saved
-        ? JSON.stringify(msg.summary, null, 2)
-        : '尚未保存 Cookie';
-      $('stSaved').textContent = msg.summary.saved ? 'Cookie 状态：✅ 已保存' : 'Cookie 状态：❌ 未保存';
-      $('stSaved').className = msg.summary.saved ? 'ok' : '';
-      // Cookie 未拿到前，下半区下载表单整体禁用
-      $('cookieGate').disabled = !msg.summary.saved;
-      if (!msg.verify || !msg.verify.tested) {
-        $('stVerify').textContent = '验证状态：⭕ 尚未测试';
-        $('stVerify').className = '';
-      } else {
-        $('stVerify').textContent = msg.verify.ok
-          ? '验证状态：✅ 已测过（登录有效' + (msg.verify.uname ? '：' + msg.verify.uname : '') + '）'
-          : '验证状态：⚠️ 已测过（验证未通过）';
-        $('stVerify').className = msg.verify.ok ? 'ok' : 'err';
-      }
-    } else if (msg.type === 'cdpStatus') {
-      const el = $('cdpStatus');
-      el.textContent = 'CDP 状态：' + msg.text;
-      el.className = msg.ok ? 'ok' : '';
-    } else if (msg.type === 'dirSelected') {
-      $('dirPathInput').value = msg.dir;
-      onDirChanged();
-    } else if (msg.type === 'downloadStart') {
-      isDownloading = true;
+  $('dirPathInput').addEventListener('input', () => {
+    setState({ dir: $('dirPathInput').value });
+  });
+
+  $('dirPathInput').addEventListener('change', () => {
+    const dir = $('dirPathInput').value.trim();
+    setState({ dir: $('dirPathInput').value });
+    send({ type: 'saveDir', dir });
+  });
+
+  // ---------- Tab 切换 ----------
+  document.querySelectorAll('.tab-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+      btn.classList.add('active');
+      $('panel-' + btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  // ---------- 左右分栏拖拽 ----------
+  (function setupDivider() {
+    const leftCol = document.querySelector('.left-col');
+    const divider = $('divider');
+    let currentLeftW = Math.max(MIN_LEFT, INIT.leftWidth || DEFAULT_LEFT);
+
+    const applyLeftWidth = (w) => {
+      leftCol.style.flex = '0 0 ' + w + 'px';
+      divider.title = '左栏宽度: ' + w + 'px（拖拽调整）';
+      $('widthTip').textContent = w + 'px';
+    };
+    applyLeftWidth(currentLeftW);
+
+    divider.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startW = leftCol.getBoundingClientRect().width;
+      divider.classList.add('dragging');
+      document.body.style.userSelect = 'none';
+      document.body.style.cursor = 'col-resize';
+
+      const onMove = (ev) => {
+        const maxLeft = Math.max(MIN_LEFT, window.innerWidth - 420);
+        currentLeftW = Math.min(maxLeft, Math.max(MIN_LEFT, Math.round(startW + (ev.clientX - startX))));
+        applyLeftWidth(currentLeftW);
+        const actualW = Math.round(leftCol.getBoundingClientRect().width);
+        divider.title = '左栏宽度: ' + actualW + 'px（拖拽调整）';
+        $('widthTip').textContent = actualW + 'px';
+      };
+      const onUp = () => {
+        divider.classList.remove('dragging');
+        document.body.style.userSelect = '';
+        document.body.style.cursor = '';
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+        vscode.setState({ leftWidth: currentLeftW });
+        send({ type: 'saveLeftWidth', width: currentLeftW });
+      };
+      document.addEventListener('mousemove', onMove);
+      document.addEventListener('mouseup', onUp);
+    });
+  })();
+
+  // ---------- 声明式后端消息路由表（替代 else-if 链） ----------
+  const messageHandlers = {
+    summary(msg) {
+      const s = msg.summary || { saved: false };
+      setState({
+        cookieSaved: s.saved,
+        cookieLine: { text: s.saved ? 'Cookie 状态：✅ 已保存' : 'Cookie 状态：❌ 未保存', tone: s.saved ? 'ok' : '' },
+        summaryText: rules.formatSummaryText(s),
+        verifyLine: rules.formatVerifyLine(msg.verify),
+      });
+    },
+    cdpStatus(msg) {
+      setState({ cdpStatus: { text: 'CDP 状态：' + msg.text, tone: msg.ok ? 'ok' : '' } });
+    },
+    dirSelected(msg) {
+      setState({ dir: msg.dir });
+    },
+    dirChoosing() {
+      setState({ isChoosingDir: true });
+    },
+    dirChooseDone(msg) {
+      const next = { isChoosingDir: false };
+      setState(next);
+      if (msg.message) postCdpStatusLocal(msg.message, Boolean(msg.ok));
+    },
+    downloadStart(msg) {
+      setState({
+        isDownloading: true,
+        logText: '',
+        progress: {
+          visible: true,
+          title: '准备下载…（共 ' + (msg.totalCount || 1) + ' 个任务）',
+          formatText: '',
+          percent: 0,
+          percentText: '0%',
+          metaText: '',
+        },
+      });
       $('dlLogFold').open = true;
-      $('luxLog').textContent = '';
-      $('dlProgressCard').style.display = 'block';
-      $('dlProgTitle').textContent = '准备下载…（共 ' + (msg.totalCount || 1) + ' 个任务）';
-      $('dlProgFormat').textContent = '';
-      $('dlProgFill').style.width = '0%';
-      $('dlProgPct').textContent = '0%';
-      $('dlProgMeta').textContent = '';
-      refreshDownloadState();
-    } else if (msg.type === 'downloadFormat') {
-      $('dlProgFormat').textContent = msg.formatText || '';
-    } else if (msg.type === 'downloadUpdate') {
-      // 文本日志整体替换（后端已做 \r 原地覆盖合并），不再追加乱行
-      $('luxLog').textContent = msg.logText || '';
-      $('dlProgTitle').textContent = msg.videoTitle ? msg.taskLabel + '：' + msg.videoTitle : msg.taskLabel;
-      if (typeof msg.percent === 'number') {
-        $('dlProgFill').style.width = msg.percent + '%';
-        $('dlProgPct').textContent = (Math.round(msg.percent * 10) / 10) + '%';
-      }
+    },
+    downloadFormat(msg) {
+      setState({ progress: { ...state.progress, formatText: msg.formatText || '' } });
+    },
+    downloadUpdate(msg) {
       const meta = [];
       if (msg.sizeText) meta.push(msg.sizeText);
       if (msg.speedText) meta.push('速度: ' + msg.speedText);
-      $('dlProgMeta').textContent = meta.join('   ·   ');
-    } else if (msg.type === 'downloadEnd') {
-      isDownloading = false;
-      isTaskBusy = false;
-      $('dlProgMeta').textContent = '本批任务结束：成功 ' + (msg.successCount || 0) + ' 个，失败 ' + (msg.failCount || 0) + ' 个' + (msg.cancelCount ? '，已终止 ' + msg.cancelCount + ' 个' : '');
-      applyLockState();
-    } else if (msg.type === 'envChecking') {
-      $('stGo').innerHTML = '<span class="spinner"></span>Go 环境：正在重新检测…';
-      $('stLux').innerHTML = '<span class="spinner"></span>Lux 工具：正在重新检测…';
-      $('stGo').className = '';
-      $('stLux').className = '';
-      $('recheckSpin').style.display = 'inline-block';
-      $('recheckLabel').textContent = '检测中…';
-      $('recheckEnvBtn').disabled = true;
-    } else if (msg.type === 'dirChoosing') {
-      isChoosingDir = true;
-      applyLockState();
-      $('dirSpin').style.display = 'inline-block';
-      $('chooseDirLabel').textContent = '正在打开…';
-    } else if (msg.type === 'dirChooseDone') {
-      isChoosingDir = false;
-      applyLockState();
-      $('dirSpin').style.display = 'none';
-      $('chooseDirLabel').textContent = '选择保存目录';
-      if (msg.message) postCdpStatusLocal(msg.message, Boolean(msg.ok));
-    } else if (msg.type === 'downloadBusyState') {
-      isTaskBusy = Boolean(msg.busy);
-      applyLockState();
-    } else if (msg.type === 'envStatus') {
+      const percent = typeof msg.percent === 'number' ? msg.percent : state.progress.percent;
+      setState({
+        logText: msg.logText || '',
+        progress: {
+          ...state.progress,
+          title: msg.videoTitle ? msg.taskLabel + '：' + msg.videoTitle : msg.taskLabel,
+          percent,
+          percentText: typeof msg.percent === 'number' ? rules.formatPercentText(msg.percent) : state.progress.percentText,
+          metaText: meta.join('   ·   '),
+        },
+      });
+    },
+    downloadEnd(msg) {
+      setState({
+        isDownloading: false,
+        isTaskBusy: false,
+        progress: { ...state.progress, metaText: rules.formatEndMetaText(msg) },
+      });
+    },
+    downloadBusyState(msg) {
+      setState({ isTaskBusy: Boolean(msg.busy) });
+    },
+    envChecking() {
+      setState({ envChecking: true });
+    },
+    envStatus(msg) {
       const env = msg.env || {};
-      $('recheckSpin').style.display = 'none';
-      $('recheckLabel').textContent = '重新检测';
-      $('recheckEnvBtn').disabled = false;
-      envOk = Boolean(env.goInstalled && env.luxInstalled);
-      $('stGo').textContent = env.goInstalled ? 'Go 环境：✅ 已安装（' + (env.goVersion || '') + '）' : 'Go 环境：❌ 未安装（下载功能需要先安装 Go）';
-      $('stGo').className = env.goInstalled ? 'ok' : 'err';
-      $('stLux').textContent = env.luxInstalled ? 'Lux 工具：✅ 已安装（' + (env.luxVersion || '') + '）' : 'Lux 工具：❌ 未安装';
-      $('stLux').className = env.luxInstalled ? 'ok' : 'err';
-      refreshDownloadState();
-    } else if (msg.type === 'itemStatus') {
-      setItemStatus(msg.id, msg.status, msg.percent);
-    } else if (msg.type === 'verifyResult') {
-      const el = $('verifyResult');
-      if (msg.error) {
-        el.textContent = msg.error;
-        el.className = 'err';
-      } else {
-        const d = msg.data;
-        const ok = d.code === 0 && d.data && d.data.isLogin;
-        el.className = ok ? 'ok' : 'err';
-        el.textContent = (ok ? '✅ 登录有效！用户: ' + d.data.uname + ' (mid=' + d.data.mid + ')\\n' : '❌ 未登录或 Cookie 无效\\n') + JSON.stringify(d, null, 2).slice(0, 1500);
-      }
-    }
+      setState({
+        envChecking: false,
+        envOk: Boolean(env.goInstalled && env.luxInstalled),
+        envGoLine: rules.formatEnvGoLine(env),
+        envLuxLine: rules.formatEnvLuxLine(env),
+      });
+    },
+    itemStatus(msg) {
+      linkList.setTaskStatus(msg.id, msg.status);
+      render();
+    },
+    verifyResult(msg) {
+      setState({ verifyResult: rules.formatVerifyResultText(msg) });
+    },
+  };
+
+  window.addEventListener('message', (e) => {
+    const msg = e.data;
+    if (!msg || typeof msg.type !== 'string') return;
+    const handler = messageHandlers[msg.type];
+    if (handler) handler(msg);
   });
 
-  // ---------- 视频下载表单逻辑 ----------
-  let isDownloading = false;
-  let isTaskBusy = false;
-  let isChoosingDir = false;
-  let envOk = Boolean(window.__INIT_STATE__ && window.__INIT_STATE__.envOk);
-
-  // 下载进行中（含批量与单条重试）：锁定选目录按钮、目录输入框、增加链接按钮、删除按钮
-  function applyLockState() {
-    const locked = isDownloading || isTaskBusy;
-    $('chooseDir').disabled = locked || isChoosingDir;
-    $('dirPathInput').disabled = locked;
-    $('addLinkBtn').disabled = locked;
-    document.querySelectorAll('.del-btn').forEach((b) => { b.disabled = locked; });
-    refreshDownloadState();
-  }
-
-  $('recheckEnvBtn').addEventListener('click', () => {
-    envOk = false;
-    refreshDownloadState();
-    vscode.postMessage({ type: 'recheckEnv' });
-    // 立即本地先显示 loading，不等后端往返
-    $('stGo').innerHTML = '<span class="spinner"></span>Go 环境：正在重新检测…';
-    $('stLux').innerHTML = '<span class="spinner"></span>Lux 工具：正在重新检测…';
-    $('stGo').className = '';
-    $('stLux').className = '';
-    $('recheckSpin').style.display = 'inline-block';
-    $('recheckLabel').textContent = '检测中…';
-    $('recheckEnvBtn').disabled = true;
-  });
-
-  function isValidBiliUrl(val) {
-    const v = (val || '').trim();
-    if (!v) return false;
-    try {
-      const u = new URL(v);
-      const host = u.hostname.toLowerCase();
-      if (host === 'www.bilibili.com' || host === 'bilibili.com') {
-        return /^\/video\/(BV[0-9A-Za-z]{10}|[aA][vV]\d+)(\/|$)/.test(u.pathname);
-      }
-      if (host === 'b23.tv') {
-        return u.pathname.length > 1;
-      }
-      return false;
-    } catch {
-      return false;
-    }
-  }
-
-  function normalizeLinkKey(v) {
-    return (v || '').trim().replace(/\/+$/, '');
-  }
-
-  function setRowErrorText(item, errMsg) {
-    const input = item.querySelector('.link-input');
-    const err = item.querySelector('.link-err');
-    input.style.borderColor = errMsg ? '#f14c4c' : '';
-    err.textContent = errMsg || '';
-    err.style.display = errMsg ? 'block' : 'none';
-  }
-
-  // 统一校验：非法链接失焦标红；重复链接从第二次出现起即时在后面的输入框提示；同步刷新下载按钮
-  function validateAllItems(blurredItem) {
-    const items = Array.from(document.querySelectorAll('#linksContainer .link-item'));
-    const seen = new Set();
-    let hasDuplicate = false;
-
-    for (const item of items) {
-      const val = item.querySelector('.link-input').value.trim();
-      const key = normalizeLinkKey(val);
-      const isDup = Boolean(key && seen.has(key));
-      if (isDup) hasDuplicate = true;
-      if (key) seen.add(key);
-
-      let errMsg = '';
-      if (isDup) {
-        errMsg = '存在重复链接';
-      } else if (!isValidBiliUrl(val) && (blurredItem === item || item.dataset.errShown === '1')) {
-        errMsg = '非法 B 站视频链接';
-      }
-
-      setRowErrorText(item, errMsg);
-      item.dataset.errShown = errMsg ? '1' : '0';
-    }
-
-    const inputs = items.map((it) => it.querySelector('.link-input'));
-    const canDownload = envOk && !isDownloading && !isTaskBusy && inputs.length > 0 && !hasDuplicate && inputs.every((inp) => isValidBiliUrl(inp.value));
-    $('downloadBtn').disabled = !canDownload;
-  }
-
-  function refreshDownloadState() {
-    validateAllItems(null);
-  }
-
-  const SVG_OK = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#3fb950" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" title="下载完成"><path d="M2.5 8.5l3.5 3.5L13.5 4"/></svg>';
-  const SVG_FAIL = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#f14c4c" stroke-width="2.2" stroke-linecap="round" title="下载失败"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
-  const SVG_CANCEL = '<svg width="14" height="14" viewBox="0 0 16 16" fill="#999" title="已终止"><rect x="3.5" y="3.5" width="9" height="9" rx="1"/></svg>';
-  const SVG_RETRY = '<button type="button" class="icon-btn retry-btn" title="下载重试"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8a5 5 0 1 1-1.4-3.5"/><path d="M13.2 2.2v3h-3"/></svg></button>';
-
-  let rowSeq = 0;
-
-  function setItemStatus(rowId, status, percent) {
-    const item = document.querySelector('.link-item[data-row-id="' + rowId + '"]');
-    if (!item) return;
-    const cancelBtn = item.querySelector('.cancel-btn');
-    // 「终止」按钮常显，仅下载中可点击，其余状态禁用置灰
-    if (cancelBtn) {
-      cancelBtn.disabled = status !== 'running';
-    }
-    const col = item.querySelector('.status-col');
-    // 状态未变化时不重绘 DOM，避免 spinner 元素被反复重建导致 CSS 动画不断重置
-    if (col.dataset.status === status) {
-      return;
-    }
-    col.dataset.status = status;
-    if (status === 'running') {
-      col.innerHTML = '<span class="spinner" title="下载中" style="margin-right:0; width:16px; height:16px; border-width:2.5px"></span>';
-    } else if (status === 'done') {
-      col.innerHTML = SVG_OK;
-    } else if (status === 'cancelled') {
-      col.innerHTML = SVG_CANCEL + SVG_RETRY;
-    } else if (status === 'error') {
-      col.innerHTML = SVG_FAIL + SVG_RETRY;
-    } else {
-      col.innerHTML = '';
-    }
-  }
-
-  function createLinkRow() {
-    const item = document.createElement('div');
-    item.className = 'link-item';
-    const rowId = 'row-' + (++rowSeq);
-    item.dataset.rowId = rowId;
-    item.innerHTML =
-      '<div class="link-row">' +
-        '<div class="input-box">' +
-          '<input type="text" class="link-input" placeholder="粘贴 B 站视频链接（BV / av / b23.tv）">' +
-          '<button type="button" class="clear-btn" title="清空">✕</button>' +
-        '</div>' +
-        '<button type="button" class="del-btn outline" title="删除该输入框">删除</button>' +
-        '<button type="button" class="cancel-btn outline" title="终止该链接的下载" disabled>终止</button>' +
-        '<div class="status-col"></div>' +
-      '</div>' +
-      '<div class="link-err">非法 B 站视频链接</div>';
-
-    const input = item.querySelector('.link-input');
-
-    // 规则 6：失焦后校验非法链接（同时刷新重复状态）
-    input.addEventListener('blur', () => {
-      validateAllItems(item);
-    });
-
-    // 输入过程中实时检查重复链接，已标红项改成合法时立即消除
-    input.addEventListener('input', () => {
-      validateAllItems(null);
-    });
-
-    // 规则 5：框内右侧清空图标
-    item.querySelector('.clear-btn').addEventListener('click', () => {
-      input.value = '';
-      item.dataset.errShown = '0';
-      validateAllItems(null);
-      input.focus();
-    });
-
-    // 终止下载按钮：点击发送取消指令，立即禁用防连点，等后端回 cancelled 状态
-    item.querySelector('.cancel-btn').addEventListener('click', () => {
-      if (item.querySelector('.status-col').dataset.status !== 'running') return;
-      const btn = item.querySelector('.cancel-btn');
-      btn.disabled = true;
-      vscode.postMessage({ type: 'cancelDownload', id: rowId });
-    });
-
-    // 规则 4：右侧删除按钮
-    item.querySelector('.del-btn').addEventListener('click', () => {
-      item.remove();
-      validateAllItems(null);
-    });
-
-    $('linksContainer').appendChild(item);
-    applyLockState();
-    input.focus();
-  }
-
-  // 失败重试图标（事件委托，重渲染状态列后依然生效）
-  $('linksContainer').addEventListener('click', (e) => {
-    const btn = e.target.closest('.retry-btn');
-    if (!btn) return;
-    const item = btn.closest('.link-item');
-    const rowId = item.dataset.rowId;
-    const url = item.querySelector('.link-input').value.trim();
-    const dir = $('dirPathInput').value.trim();
-    if (!url || !dir) return;
-    setItemStatus(rowId, 'running', null);
-    $('dlProgressCard').style.display = 'block';
-    $('dlLogFold').open = true;
-    $('luxLog').textContent = '';
-    $('dlProgFill').style.width = '0%';
-    $('dlProgPct').textContent = '0%';
-    $('dlProgTitle').textContent = '正在重试：' + url;
-    $('dlProgMeta').textContent = '';
-    vscode.postMessage({ type: 'retryOne', id: rowId, url, dir });
-  });
-
-  function onDirChanged() {
-    const dir = $('dirPathInput').value.trim();
-    $('dirGate').disabled = !dir;
-    $('openDirBtn').disabled = !dir;
-    refreshDownloadState();
-  }
-
-  $('openDirBtn').addEventListener('click', () => {
-    const dir = $('dirPathInput').value.trim();
-    if (!dir) return;
-    vscode.postMessage({ type: 'openDir', dir });
-  });
-
-  $('dirPathInput').addEventListener('input', () => {
-    onDirChanged();
-  });
-  $('dirPathInput').addEventListener('change', () => {
-    const dir = $('dirPathInput').value.trim();
-    onDirChanged();
-    vscode.postMessage({ type: 'saveDir', dir });
-  });
-
-  // 本地立即反馈工具函数（供按钮点击即时展示）
-  function postCdpStatusLocal(text, ok) {
-    const el = $('cdpStatus');
-    el.textContent = 'CDP 状态：' + text;
-    el.className = ok ? 'ok' : '';
-  }
-
-  $('chooseDir').addEventListener('click', () => {
-    if (isDownloading || isTaskBusy) return;
-    isChoosingDir = true;
-    applyLockState();
-    $('dirSpin').style.display = 'inline-block';
-    $('chooseDirLabel').textContent = '正在打开…';
-    postCdpStatusLocal('已点击选择目录，正在请求打开系统目录窗口…（若未看到弹窗，请按 Alt+Tab 查看是否被其他窗口遮挡）', false);
-    vscode.postMessage({ type: 'chooseDir', currentDir: $('dirPathInput').value.trim() });
-    // 兜底：15 秒后恢复选择状态（仍尊重下载中的锁定状态）
-    setTimeout(() => {
-      isChoosingDir = false;
-      $('dirSpin').style.display = 'none';
-      $('chooseDirLabel').textContent = '选择保存目录';
-      applyLockState();
-    }, 15000);
-  });
-
-  $('addLinkBtn').addEventListener('click', () => {
-    createLinkRow();
-  });
-
-  $('downloadBtn').addEventListener('click', () => {
-    const items = Array.from(document.querySelectorAll('.link-item')).map((item) => ({
-      id: item.dataset.rowId,
-      url: item.querySelector('.link-input').value.trim(),
-    }));
-    const dir = $('dirPathInput').value.trim();
-    const urls = items.map((it) => it.url);
-    if (!dir || items.length === 0 || !urls.every(isValidBiliUrl)) return;
-    isDownloading = true;
-    items.forEach((it) => setItemStatus(it.id, 'running', null));
-    refreshDownloadState();
-    vscode.postMessage({ type: 'download', items, dir });
-  });
-
-  // 初始化目录门控状态
-  onDirChanged();
-
-  vscode.postMessage({ type: 'ready' });
+  // 首次渲染同步初始状态
+  render();
+  send({ type: 'ready' });
+})();
