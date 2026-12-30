@@ -307,8 +307,12 @@ const PAGE_TEST_SCRIPT = `(async function() {
   $('fontMinusBtn').click();
   results.fontScaleDownOk = document.body.style.zoom === '1' && $('fontMinusBtn').disabled === true && Boolean(lastMsg('saveFontScale') && lastMsg('saveFontScale').scale === 1.0);
 
-  // 一键清空队列按钮：只要队列非空下载中也保持可点；点击请求后端确认，收到 queueCleared 后清空全部
+  // 删除按钮按行独立：其他任务下载中，已完成行的删除按钮仍可点击
   window.__sendFromExt({ type: 'downloadBusyState', busy: true });
+  window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'done' });
+  results.doneRowDeleteIndependentOk = item0.querySelector('.del-btn').disabled === false;
+
+  // 一键清空队列按钮：只要队列非空下载中也保持可点；点击请求后端确认，收到 queueCleared 后清空全部
   const busyClearEnabled = $('clearQueueBtn').disabled === false;
   clearSent();
   $('clearQueueBtn').click();

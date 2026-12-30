@@ -102,6 +102,8 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
   ]);
 
   function renderStatusCol(taskStatus) {
+    // 删除按钮按行独立控制：只有该行正在下载中或排队中才禁删；已完成/失败/已终止随时可删
+    delBtn.disabled = taskStatus === 'running' || taskStatus === 'queued';
     if (renderedStatus !== taskStatus) {
       renderedStatus = taskStatus;
       statusCol.dataset.status = taskStatus || '';
@@ -200,7 +202,6 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
         errEl.textContent = vm.errorText || '';
         errEl.style.display = vm.errorText ? 'block' : 'none';
       }
-      if (vm.locked !== undefined) delBtn.disabled = Boolean(vm.locked);
       renderStatusCol(rowState.taskStatus);
       renderMetaAndProgress();
     },
