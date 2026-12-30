@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import { spawn, execFile } from 'node:child_process';
-import { getLuxBin } from './env-check.js';
 
 /** 跨平台杀整棵进程树（包含 lux 拉起的 ffmpeg 等子进程） */
 export function killProcessTree(pid) {
@@ -13,12 +12,12 @@ export function killProcessTree(pid) {
 }
 
 /** 用 lux -i 探测全部可用视频流格式 */
-export function probeLuxStreams(luxBin, cookie, url, onChild) {
+export function probeLuxStreams(luxBin, cookie, url, onChild, spawnImpl = spawn) {
   return new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
     let done = false;
-    const child = spawn(luxBin, ['-i', '-c', cookie, url], { windowsHide: true });
+    const child = spawnImpl(luxBin, ['-i', '-c', cookie, url], { windowsHide: true });
     if (typeof onChild === 'function') onChild(child);
 
     const finishProbe = (res) => {
@@ -95,7 +94,6 @@ export function isAsciiProgressLine(text) {
   return /\[[>=\-\s]{8,}\]/.test(text);
 }
 
-/** 解析 lux 进度条片段，提取百分比、大小对、速度、标题 */
 export function parseProgressInfo(text, info) {
   const pctMatches = [...text.matchAll(/(\d{1,3}(?:\.\d+)?)\s*%/g)];
   if (pctMatches.length > 0) {
@@ -110,27 +108,41 @@ export function parseProgressInfo(text, info) {
   if (titleM) info.videoTitle = titleM[1].trim();
 }
 
-/** Lux 下载执行器：管理子进程生命周期、进度解析、批量循环与行级终止 */
+/**
+ * Lux 下载执行器
+ * 核心保证：所有下载任务（批量、单条重试）都进入同一个全局串行队列，同一时刻最多只有 1 个 lux 下载进程在跑。
+ * 支持取消排队中尚未开始的任务（轮到它时自动跳过）和运行中的任务（杀进程树），单行取消不影响同批其他行。
+ */
 export class LuxRunner {
-  constructor({ post }) {
-    this.post = post; // (msgObj) => void，向前端推送消息
+  constructor({ post, getLuxBin, spawnImpl = spawn }) {
+    this.post = post;
+    this.getLuxBin = getLuxBin; // 由外部注入
+    this.spawnImpl = spawnImpl; // 默认原生 spawn，可注入用于测试
     this.logLines = [];
     this.pendingLine = '';
-    this.runningIds = new Set();
-    this.cancelHandlers = new Map();
-    this.isBatchRunning = false;
+    this.queueTail = Promise.resolve(); // 全局串行任务链
+    this.activeTasks = new Set();       // 队列里所有未结束任务（含排队中与运行中）
+    this.runningIds = new Set();        // 当前真正在执行 lux 子进程的行 id（最多 1 个）
   }
 
   isBusy() {
-    return this.isBatchRunning || this.runningIds.size > 0;
+    return this.activeTasks.size > 0 || this.runningIds.size > 0;
   }
 
   pushBusyState() {
     this.post({ type: 'downloadBusyState', busy: this.isBusy() });
   }
 
-  postItemStatus(id, status, percent) {
-    this.post({ type: 'itemStatus', id, status, percent });
+  postItemStatus(id, status, percent, info = {}) {
+    this.post({
+      type: 'itemStatus',
+      id,
+      status,
+      percent,
+      speedText: info.speedText,
+      sizeText: info.sizeText,
+      videoTitle: info.videoTitle,
+    });
   }
 
   pushFormalLog(line) {
@@ -152,55 +164,90 @@ export class LuxRunner {
     });
   }
 
+  /** 取消指定行 id 的任务（排队中的直接标记跳过，运行中的杀进程树） */
   cancel(id) {
-    const handler = this.cancelHandlers.get(String(id || ''));
-    if (!handler) return false;
-    handler();
-    return true;
+    const key = String(id || '');
+    let hit = false;
+    for (const t of this.activeTasks) {
+      if (t.id === key) {
+        t.cancelled = true;
+        hit = true;
+        if (t.activeChild && t.activeChild.pid) killProcessTree(t.activeChild.pid);
+        if (!t.started) this.postItemStatus(t.id, 'cancelled');
+      }
+    }
+    return hit;
   }
 
+  /** 单条任务入全局串行队列（唯一执行入口） */
+  enqueueOne(id, url, dir, cookie, label = '') {
+    const task = { id: String(id), cancelled: false, started: false, activeChild: null };
+    this.activeTasks.add(task);
+    this.pushBusyState();
+    // 排队中先给出 loading 反馈（取消时会立即被 cancelled 状态覆盖）
+    this.postItemStatus(task.id, 'running', 0);
+
+    const runWhenTurn = async () => {
+      try {
+        if (task.cancelled) {
+          this.postItemStatus(task.id, 'cancelled');
+          return 'cancelled';
+        }
+        task.started = true;
+        this.runningIds.add(task.id);
+        try {
+          return await this.runSingle(task.id, url, dir, cookie, label, task);
+        } finally {
+          // runningIds 在 Promise resolve 前清理完毕，保证下一个串行任务启动时前一个彻底退出
+          this.runningIds.delete(task.id);
+          this.pushBusyState();
+        }
+      } catch {
+        return 'error';
+      }
+    };
+
+    const promise = this.queueTail.then(runWhenTurn, runWhenTurn);
+    this.queueTail = promise.then(() => undefined, () => undefined);
+
+    return promise.then((r) => {
+      this.activeTasks.delete(task);
+      this.pushBusyState();
+      return r;
+    });
+  }
+
+  /** 批量任务：逐条排入全局串行队列（严格一条接一条），全部结束后统一发 downloadEnd */
   runBatch(items, dir, cookie) {
     this.logLines = [];
     this.pendingLine = '';
-    this.isBatchRunning = true;
-    this.pushBusyState();
     this.post({ type: 'downloadStart', totalCount: items.length });
+    this.pushBusyState();
 
-    return (async () => {
-      let okCount = 0;
-      let failCount = 0;
-      let cancelCount = 0;
-      try {
-        for (let i = 0; i < items.length; i++) {
-          const it = items[i];
-          const label = `第 ${i + 1}/${items.length} 个`;
-          const r = await this.runSingle(it.id, String(it.url).trim(), dir, cookie, label);
-          if (r === 'done') okCount++;
-          else if (r === 'cancelled') cancelCount++;
-          else failCount++;
-        }
-      } finally {
-        this.isBatchRunning = false;
-        this.post({ type: 'downloadEnd', successCount: okCount, failCount, cancelCount });
-        this.pushBusyState();
+    const promises = items.map((it, i) =>
+      this.enqueueOne(it.id, String(it.url).trim(), dir, cookie, `第 ${i + 1}/${items.length} 个`)
+    );
+
+    return Promise.all(promises).then((results) => {
+      let okCount = 0, failCount = 0, cancelCount = 0;
+      for (const r of results) {
+        if (r === 'done') okCount++;
+        else if (r === 'cancelled') cancelCount++;
+        else failCount++;
       }
-    })();
+      this.post({ type: 'downloadEnd', successCount: okCount, failCount, cancelCount });
+      this.pushBusyState();
+      return { okCount, failCount, cancelCount };
+    });
   }
 
-  runSingle(id, url, dir, cookie, label = '') {
-    if (this.runningIds.has(id)) return Promise.resolve('error');
-    this.runningIds.add(id);
+  /** 单条重试：同样进全局串行队列，绝不与正在下载的任务并行 */
+  runRetry(id, url, dir, cookie) {
+    return this.enqueueOne(id, url, dir, cookie, '单条重试');
+  }
 
-    let cancelled = false;
-    let activeChild = null;
-    this.cancelHandlers.set(id, () => {
-      if (cancelled) return;
-      cancelled = true;
-      if (activeChild && activeChild.pid) killProcessTree(activeChild.pid);
-    });
-    this.pushBusyState();
-
-    const luxBin = getLuxBin();
+  runSingle(id, url, dir, cookie, label = '', task) {
+    const luxBin = this.getLuxBin();
     fs.mkdirSync(dir, { recursive: true });
 
     const info = { percent: null, sizeText: '', speedText: '', videoTitle: '' };
@@ -234,7 +281,7 @@ export class LuxRunner {
           if (self.pendingLine.length > 800) self.pendingLine = self.pendingLine.slice(-400);
         }
       }
-      if (info.percent !== null) self.postItemStatus(id, 'running', info.percent);
+      if (info.percent !== null) self.postItemStatus(id, 'running', info.percent, info);
       emitUpdate(false);
     };
 
@@ -245,23 +292,20 @@ export class LuxRunner {
       emitUpdate(true);
     };
 
-    const finishCancelledBeforeDl = () => {
-      activeChild = null;
-      self.runningIds.delete(id);
-      self.cancelHandlers.delete(id);
-      self.pushBusyState();
-      self.postItemStatus(id, 'cancelled');
+    const finishCancelled = () => {
+      task.activeChild = null;
+      self.postItemStatus(id, 'cancelled', undefined, info);
       appendNote(`>>> 已终止下载（用户取消）：${url}`);
       return 'cancelled';
     };
 
     const execFlow = async () => {
-      self.postItemStatus(id, 'running', null);
+      self.postItemStatus(id, 'running', info.percent, info);
       appendNote(`>>> 正在解析视频格式${label ? `（${label}）` : ''}: ${url}`);
       self.post({ type: 'downloadFormat', formatText: '正在解析可用格式…' });
 
-      const probe = await probeLuxStreams(luxBin, cookie, url, (c) => { activeChild = c; });
-      if (cancelled) return finishCancelledBeforeDl();
+      const probe = await probeLuxStreams(luxBin, cookie, url, (c) => { task.activeChild = c; }, this.spawnImpl);
+      if (task.cancelled) return finishCancelled();
 
       let best = null;
       if (probe.ok && probe.streams.length > 0) {
@@ -279,6 +323,7 @@ export class LuxRunner {
         self.post({ type: 'downloadFormat', formatText: '使用默认清晰度（探测回退）' });
       }
 
+      if (task.cancelled) return finishCancelled();
       appendNote(`>>> lux 开始下载${label ? `（${label}）` : ''}: ${url}`);
 
       return new Promise((resolveTask) => {
@@ -286,13 +331,8 @@ export class LuxRunner {
         if (best) dlArgs.push('-f', best.id);
         dlArgs.push('-o', dir, url);
 
-        if (cancelled) {
-          resolveTask(finishCancelledBeforeDl());
-          return;
-        }
-
-        const child = spawn(luxBin, dlArgs, { cwd: dir, windowsHide: true });
-        activeChild = child;
+        const child = this.spawnImpl(luxBin, dlArgs, { cwd: dir, windowsHide: true });
+        task.activeChild = child;
         child.stdout?.on('data', feedOutput);
         child.stderr?.on('data', feedOutput);
 
@@ -300,20 +340,17 @@ export class LuxRunner {
         const finish = (status, msg) => {
           if (settled) return;
           settled = true;
-          activeChild = null;
-          self.runningIds.delete(id);
-          self.cancelHandlers.delete(id);
-          self.pushBusyState();
-          self.postItemStatus(id, status, status === 'done' ? 100 : undefined);
+          task.activeChild = null;
+          self.postItemStatus(id, status, status === 'done' ? 100 : info.percent, info);
           appendNote(msg);
           resolveTask(status);
         };
 
         child.on('error', (err) => {
-          finish(cancelled ? 'cancelled' : 'error', cancelled ? `>>> 已终止下载（用户取消）：${url}` : `>>> 启动 lux 失败：${err.message}`);
+          finish(task.cancelled ? 'cancelled' : 'error', task.cancelled ? `>>> 已终止下载（用户取消）：${url}` : `>>> 启动 lux 失败：${err.message}`);
         });
         child.on('close', (code) => {
-          if (cancelled) finish('cancelled', `>>> 已终止下载（用户取消，已下载分片保留可重试续传）：${url}`);
+          if (task.cancelled) finish('cancelled', `>>> 已终止下载（用户取消，已下载分片保留可重试续传）：${url}`);
           else if (code === 0) finish('done', `>>> 下载完成：${url}`);
           else finish('error', `>>> 下载失败（exit code=${code}）：${url}，可点击该行右侧重试图标重试`);
         });

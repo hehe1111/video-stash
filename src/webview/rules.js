@@ -79,14 +79,14 @@ export function formatVerifyLine(info) {
 
 export function formatEnvGoLine(env) {
   return env && env.goInstalled
-    ? { text: 'Go 环境：✅ 已安装（' + (env.goVersion || '') + '）', tone: 'ok' }
-    : { text: 'Go 环境：❌ 未安装（下载功能需要先安装 Go）', tone: 'err' };
+    ? { text: '✅ ' + (env.goVersion || '已安装'), tone: 'ok' }
+    : { text: '❌ 未安装', tone: 'err' };
 }
 
 export function formatEnvLuxLine(env) {
   return env && env.luxInstalled
-    ? { text: 'Lux 工具：✅ 已安装（' + (env.luxVersion || '') + '）', tone: 'ok' }
-    : { text: 'Lux 工具：❌ 未安装', tone: 'err' };
+    ? { text: '✅ 已安装', tone: 'ok' }
+    : { text: '❌ 未安装', tone: 'err' };
 }
 
 export function formatVerifyResultText(msg) {

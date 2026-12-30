@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import * as vscode from 'vscode';
-import { checkLocalEnvSync, checkLocalEnvAsync } from './env-check.js';
+import { checkLocalEnvSync, checkLocalEnvAsync, getLuxBin } from './env-check.js';
 import { createCookieStore, summarizeCookie, verifyCookie, BILI_URL } from './cookie-store.js';
 import { CdpLoginService } from './cdp-login.js';
 import { LuxRunner } from './lux-runner.js';
@@ -24,7 +24,7 @@ export class PanelController {
       this.post({ type: 'cdpStatus', text, ok });
     };
 
-    this.luxRunner = new LuxRunner({ post: this.post });
+    this.luxRunner = new LuxRunner({ post: this.post, getLuxBin });
     this.cdpLogin = new CdpLoginService({
       context,
       post: this.post,
@@ -108,6 +108,7 @@ export class PanelController {
         env: initialEnv,
         summary: initialSummary,
         dir: this.context.workspaceState.get('downloadDir', ''),
+        version: (this.context.extension && this.context.extension.packageJSON && this.context.extension.packageJSON.version) || '',
         verifyLine: { text: '验证状态：尚未测试', tone: '' },
       };
       this.panel.webview.html = renderPanelHtml({
@@ -145,7 +146,7 @@ export class PanelController {
         this.postCdpStatus('已停止自动监听，可随时点击「立即手动抓一次 Cookie」');
       },
       saveLeftWidth: async (msg) => {
-        if (typeof msg.width === 'number' && msg.width >= 580) {
+        if (typeof msg.width === 'number' && msg.width >= 340) {
           await ctx.workspaceState.update('leftWidth', msg.width);
         }
       },
@@ -248,7 +249,7 @@ export class PanelController {
           this.post({ type: 'itemStatus', id: msg.id, status: 'error' });
           return;
         }
-        await this.luxRunner.runSingle(String(msg.id), url, dir, cookie, '单条重试');
+        await this.luxRunner.runRetry(String(msg.id), url, dir, cookie);
       },
       importCookieFile: async () => {
         const picked = await vscode.window.showOpenDialog({

@@ -146,7 +146,7 @@ const PAGE_TEST_SCRIPT = `(async function() {
   results.chooseDirLoadingImmediate = $('chooseDir').disabled && $('chooseDirLabel').textContent === '正在打开…' && $('dirSpin').style.display !== 'none';
   results.chooseDirMsgSent = Boolean(lastMsg('chooseDir'));
   window.__sendFromExt({ type: 'dirChooseDone', ok: false, message: '已取消目录选择' });
-  results.chooseDirRestoredAfterCancel = !$('chooseDir').disabled && $('chooseDirLabel').textContent === '选择保存目录';
+  results.chooseDirRestoredAfterCancel = !$('chooseDir').disabled && $('chooseDirLabel').textContent === '选择目录';
   results.cdpStatusUpdatedByDirCancel = $('cdpStatus').textContent.includes('已取消目录选择');
 
   clearSent();
@@ -229,13 +229,19 @@ const PAGE_TEST_SCRIPT = `(async function() {
   window.__sendFromExt({ type: 'downloadStart', totalCount: 1 });
   window.__sendFromExt({ type: 'downloadBusyState', busy: true });
   results.lockedDuringBusy = $('chooseDir').disabled && $('dirPathInput').disabled && $('addLinkBtn').disabled && item0.querySelector('.del-btn').disabled && $('downloadBtn').disabled;
-  results.progressCardVisibleOnStart = $('dlProgressCard').style.display === 'block';
-  results.logFoldOpenOnStart = $('dlLogFold').open === true;
+  results.progressCardVisibleOnStart = item0.querySelector('.task-fill') !== null;
+  results.logPanelRemoved = !$('dlLogFold') && !$('luxLog');
 
   window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'running' });
   const spinnerEl = item0.querySelector('.status-col .spinner');
   window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'running', percent: 55 });
   results.spinnerNotRecreatedOnRepeatRunning = Boolean(spinnerEl) && item0.querySelector('.status-col .spinner') === spinnerEl;
+
+  // 行内任务进度与格式信息展示（处于 running 阶段）
+  window.__sendFromExt({ type: 'downloadFormat', formatText: '已选最高清：[80-7]' });
+  results.formatTextSet = item0.querySelector('.thumb-badge .tag').textContent === '1080P';
+  window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'running', percent: 73.26, sizeText: '50 / 100 MiB', speedText: '2 MiB/s', videoTitle: '测试标题' });
+  results.progressUpdateOk = item0.querySelector('.task-pct').textContent === '73.3%' && item0.querySelector('.task-fill').style.width === '73.26%' && item0.querySelector('.task-meta').textContent.includes('测试标题') && item0.querySelector('.task-meta').textContent.includes('2 MiB/s');
 
   // 下载中终止按钮可用，点击发 cancelDownload
   const cancelBtn = item0.querySelector('.cancel-btn');
@@ -247,12 +253,6 @@ const PAGE_TEST_SCRIPT = `(async function() {
   // cancelled 状态：显示重试图标
   window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'cancelled' });
   results.cancelledHasRetryBtn = Boolean(item0.querySelector('.retry-btn')) && !item0.querySelector('.cancel-btn').disabled === false;
-
-  // 进度卡片 downloadFormat 和 downloadUpdate
-  window.__sendFromExt({ type: 'downloadFormat', formatText: '已选最高清：[80-7]' });
-  results.formatTextSet = $('dlProgFormat').textContent === '已选最高清：[80-7]';
-  window.__sendFromExt({ type: 'downloadUpdate', logText: '日志正文', taskLabel: '第 1/1 个', videoTitle: '测试标题', percent: 73.26, sizeText: '50 / 100 MiB', speedText: '2 MiB/s' });
-  results.progressUpdateText = $('luxLog').textContent === '日志正文' && $('dlProgTitle').textContent.includes('测试标题') && $('dlProgPct').textContent === '73.3%' && $('dlProgFill').style.width === '73.26%' && $('dlProgMeta').textContent.includes('50 / 100 MiB') && $('dlProgMeta').textContent.includes('2 MiB/s');
 
   // 重试按钮触发 retryOne
   clearSent();
@@ -266,19 +266,15 @@ const PAGE_TEST_SCRIPT = `(async function() {
   // downloadEnd 解锁全部按钮
   window.__sendFromExt({ type: 'downloadEnd', successCount: 1, failCount: 0, cancelCount: 1 });
   results.unlockedAfterDownloadEnd = !$('chooseDir').disabled && !$('dirPathInput').disabled && !$('addLinkBtn').disabled && !item0.querySelector('.del-btn').disabled && !$('downloadBtn').disabled;
-  results.endMetaText = $('dlProgMeta').textContent;
+  results.endMetaOk = item0.querySelector('.task-meta').textContent.includes('已完成');
 
   // envOk=false 时下载禁用
   window.__sendFromExt({ type: 'envStatus', env: { goInstalled: false, luxInstalled: true } });
   results.downloadDisabledWhenEnvMissing = $('downloadBtn').disabled === true && $('stGo').className === 'err';
 
-  // 10. 拖拽分栏最小宽度与保存
+  // 10. C2 Bento 网格布局结构检查
   clearSent();
-  const divider = $('divider');
-  divider.dispatchEvent(new MouseEvent('mousedown', { clientX: 400, bubbles: true }));
-  document.dispatchEvent(new MouseEvent('mousemove', { clientX: -1000, bubbles: true }));
-  document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-  results.leftWidthMinClamp = Math.round(document.querySelector('.left-col').getBoundingClientRect().width) === 580 && Boolean(lastMsg('saveLeftWidth'));
+  results.bentoLayoutOk = Boolean(document.querySelector('.grid') && document.querySelector('.dir-card') && document.querySelector('.left-env-card') && document.querySelector('.left-cookie-card'));
 
   return results;
 })()`;

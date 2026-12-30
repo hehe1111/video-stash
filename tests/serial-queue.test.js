@@ -1,0 +1,114 @@
+/**
+ * 验证 LuxRunner 全局严格串行（零并发重叠）与排队取消语义
+ * 用真实 Node 子进程模拟 lux 下载，记录每个下载进程的开始/结束时间戳并检查区间互不重叠。
+ * 运行：node tests/serial-queue.test.js
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { spawn as nodeSpawn } from 'node:child_process';
+import { LuxRunner } from '../src/extension/lux-runner.js';
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lux-serial-test-'));
+const timelineFile = path.join(tmp, 'timeline.log');
+const fakeLuxFile = path.join(tmp, 'fake-lux.mjs');
+const outDir = path.join(tmp, 'out');
+
+fs.writeFileSync(fakeLuxFile, [
+  "import fs from 'node:fs';",
+  `const log = ${JSON.stringify(timelineFile)};`,
+  "const args = process.argv.slice(2);",
+  "const url = args[args.length - 1];",
+  "const tag = url.split('/').pop();",
+  "if (args.includes('-i')) {",
+  "  console.log(' Site: test\\n Title: Video ' + tag + '\\n     [80-7]  ----- \\n     Quality: 高清 1080P avc1\\n');",
+  "  process.exit(0);",
+  "}",
+  "fs.appendFileSync(log, 'START ' + tag + ' ' + Date.now() + '\\n');",
+  "setTimeout(() => {",
+  "  fs.appendFileSync(log, 'END ' + tag + ' ' + Date.now() + '\\n');",
+  "  process.exit(0);",
+  "}, 300);",
+].join('\n'));
+
+// 注入 spawnImpl：用 Node 运行模拟 lux 脚本并透传参数
+const customSpawn = (cmd, args, opts) => nodeSpawn(process.execPath, [fakeLuxFile, ...args], opts);
+
+function readIntervals() {
+  if (!fs.existsSync(timelineFile)) return [];
+  const lines = fs.readFileSync(timelineFile, 'utf8').trim().split('\n').filter(Boolean);
+  const open = new Map();
+  const intervals = [];
+  for (const line of lines) {
+    const [kind, tag, tsStr] = line.split(' ');
+    const ts = Number(tsStr);
+    if (kind === 'START') open.set(tag, ts);
+    else if (kind === 'END' && open.has(tag)) {
+      intervals.push({ tag, start: open.get(tag), end: ts });
+      open.delete(tag);
+    }
+  }
+  return intervals;
+}
+
+async function main() {
+  const posts = [];
+  const runner = new LuxRunner({ post: (m) => posts.push(m), getLuxBin: () => 'fake-lux', spawnImpl: customSpawn });
+
+  // 1. 批量 3 个 + 同时发起 2 个重试（共 5 个任务并发提交，必须全部串行无重叠）
+  const batchPromise = runner.runBatch(
+    [
+      { id: 'b1', url: 'https://www.bilibili.com/video/BVbatch1' },
+      { id: 'b2', url: 'https://www.bilibili.com/video/BVbatch2' },
+      { id: 'b3', url: 'https://www.bilibili.com/video/BVbatch3' },
+    ],
+    outDir,
+    'cookie'
+  );
+  const retry1 = runner.runRetry('r1', 'https://www.bilibili.com/video/BVretry1', outDir, 'cookie');
+  const retry2 = runner.runRetry('r2', 'https://www.bilibili.com/video/BVretry2', outDir, 'cookie');
+
+  const [batchRes, r1Res, r2Res] = await Promise.all([batchPromise, retry1, retry2]);
+  const intervals = readIntervals();
+
+  assert.strictEqual(batchRes.okCount, 3, '批量 3 条应全部成功');
+  assert.strictEqual(r1Res, 'done' );
+  assert.strictEqual(r2Res, 'done');
+  assert.strictEqual(intervals.length, 5, '应共运行 5 个下载进程');
+
+  // 两两区间检查不重叠（严格串行）
+  for (let i = 0; i < intervals.length; i++) {
+    for (let j = i + 1; j < intervals.length; j++) {
+      const a = intervals[i], b = intervals[j];
+      const overlap = a.start < b.end && b.start < a.end;
+      assert.ok(!overlap, `进程重叠运行（并行违规）: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`);
+    }
+  }
+
+  // 2. 排队中的任务被取消后绝不能偷跑下载
+  fs.writeFileSync(timelineFile, '');
+  const batch2 = runner.runBatch(
+    [
+      { id: 'c1', url: 'https://www.bilibili.com/video/BVkeep1' },
+      { id: 'c2', url: 'https://www.bilibili.com/video/BVcancel2' },
+    ],
+    outDir,
+    'cookie'
+  );
+  // 在第一个刚排上、第二个还在排队时取消第二个
+  const cancelled = runner.cancel('c2');
+  assert.strictEqual(cancelled, true, '排队中的任务应能被取消命中');
+  const res2 = await batch2;
+  const intervals2 = readIntervals();
+  const tagsRun = intervals2.map((x) => x.tag);
+
+  assert.ok(tagsRun.includes('BVkeep1'), '未取消的任务正常执行');
+  assert.ok(!tagsRun.includes('BVcancel2'), '排队被取消的任务绝不能启动子进程');
+  assert.strictEqual(res2.cancelCount, 1, '取消行应计入 cancelCount 而非 failCount');
+  assert.strictEqual(runner.isBusy(), false, '全部结束后不应再处于 busy 状态');
+
+  console.log(`serial-queue.test.js: all passed（5 任务串行最大并发=1，排队取消零偷跑，区间数=${intervals.length}）`);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

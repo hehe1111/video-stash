@@ -2,23 +2,49 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src __CSP_SOURCE__ 'unsafe-inline'; script-src 'nonce-__NONCE__' __CSP_SOURCE__;">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https://*.hdslb.com data:; style-src __CSP_SOURCE__ 'unsafe-inline'; script-src 'nonce-__NONCE__' __CSP_SOURCE__;">
   <link rel="stylesheet" href="__CSS_URI__">
 </head>
 <body>
-  <div class="layout">
-    <div class="left-col">
+  <div class="top">
+    <div class="logo-row">
+      <div class="logo">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v14M5 11l7 7 7-7"/></svg>
+      </div>
+      <h1>Lux Bilibili</h1>
+      <span class="sub">B 站高清视频下载 · Powered by Lux</span>
+    </div>
+    <span class="ver-tag" id="versionTag"></span>
+  </div>
+
+  <div class="grid">
+    <div class="card left-cookie-card">
+      <h3>Cookie 连接 <span id="cookieBadge" style="font-size:10px"></span></h3>
       <div class="tabs">
         <button class="tab-btn active" id="tabBtnAuto" data-tab="auto">自动抓取 Cookie</button>
         <button class="tab-btn" id="tabBtnManual" data-tab="manual">手动粘贴 Cookie</button>
       </div>
 
       <div class="tab-panel active" id="panel-auto">
-        <div class="btn-col">
-          <button id="launchCdp">打开 / 复用受控 Chrome</button>
-          <button id="fetchNow" class="outline">立即抓一次 Cookie</button>
-          <button id="importFile" class="outline">从 Cookie 文件导入恢复</button>
-          <button id="stopPoll" class="outline">停止自动监听</button>
+        <div class="cookie-state" id="cookieStateBox">
+          <div class="ic" id="cookieStateIcon">✓</div>
+          <div style="min-width:0">
+            <div class="cookie-line" id="stSaved"></div>
+            <div class="cookie-sub" id="stVerify">验证状态：尚未测试</div>
+          </div>
+        </div>
+        <div class="full-btns">
+          <button class="btn primary" id="launchCdp">打开 / 复用受控 Chrome</button>
+          <div class="btn-pair">
+            <button class="btn" id="fetchNow">立即抓一次 Cookie</button>
+            <button class="btn" id="importFile">导入 Cookie 文件</button>
+          </div>
+        </div>
+        <div class="mini-actions">
+          <button type="button" id="stopPoll">停止自动监听</button>
+          <button type="button" id="verifySaved">重新验证</button>
+          <button type="button" id="copyLux">复制 lux -c 参数</button>
+          <button type="button" id="clearCookie">清除 Cookie</button>
         </div>
       </div>
 
@@ -27,83 +53,48 @@
         <textarea id="cookieInput" placeholder="SESSDATA=xxx; bili_jct=xxx; DedeUserID=xxx; ..."></textarea>
       </div>
 
-      <hr class="zone-sep">
+      <pre class="cdp-line" id="cdpStatus">CDP 状态：未连接</pre>
 
-      <div class="download-zone">
-        <fieldset id="cookieGate" class="clean-fs">
-          <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px">
-            <button id="chooseDir" class="outline" type="button" style="margin:0; padding:6px 16px"><span id="dirSpin" class="spinner" style="display:none"></span><span id="chooseDirLabel">选择保存目录</span></button>
-            <button id="openDirBtn" class="outline" type="button" style="margin:0; padding:6px 16px" title="在系统资源管理器中打开保存目录" disabled>打开保存目录</button>
-          </div>
-          <input type="text" id="dirPathInput" class="dir-input" style="width:100%; margin-bottom:10px; box-sizing:border-box" placeholder="目录绝对路径（可选目录后自动填入，也可手动修改）">
-
-          <fieldset id="dirGate" class="clean-fs" disabled>
-            <div class="dl-actions">
-              <button id="addLinkBtn" class="outline" type="button">增加链接输入框</button>
-              <span class="dl-wrap" title="输入框里必须都有合法的 B 站链接">
-                <button id="downloadBtn" type="button" disabled>下载</button>
-              </span>
-            </div>
-            <div id="linksContainer"></div>
-          </fieldset>
-        </fieldset>
-      </div>
+      <details class="fold">
+        <summary>查看已保存 Cookie 与接口返回详情</summary>
+        <pre id="status"></pre>
+        <pre id="verifyResult">尚未验证</pre>
+      </details>
     </div>
 
-    <div class="divider" id="divider" title="拖拽调整左右分栏宽度"><div class="width-tip" id="widthTip"></div></div>
-
-    <div class="right-col">
-      <h3>结果区域</h3>
-
-      <div class="env-box">
-        <div class="env-title">
-          <span>本机运行环境</span>
-          <button id="recheckEnvBtn" class="secondary" type="button" style="padding:2px 8px; font-size:12px"><span id="recheckSpin" class="spinner" style="display:none; width:10px; height:10px; margin-right:4px"></span><span id="recheckLabel">重新检测</span></button>
-        </div>
-        <div class="mini-status" style="margin-bottom:0" title="点击右上角「重新检测」可刷新环境状态">
-          <div id="stGo"></div>
-          <div id="stLux"></div>
+    <!-- cookieGate 用 display:contents 参与网格布局，同时保持原生 fieldset.disabled 级联禁用能力 -->
+    <fieldset id="cookieGate" class="clean-fs">
+      <div class="card dir-card">
+        <h3>保存位置</h3>
+        <input type="text" id="dirPathInput" class="dir-input" placeholder="选择或输入目录绝对路径">
+        <div class="btn-pair">
+          <button id="chooseDir" class="btn" type="button"><span id="dirSpin" class="spinner" style="display:none"></span><span id="chooseDirLabel">选择保存目录</span></button>
+          <button id="openDirBtn" class="btn" type="button" style="flex:0 0 88px" title="在系统资源管理器中打开保存目录" disabled>打开目录</button>
         </div>
       </div>
 
-      <div class="mini-status">
-        <div id="stSaved"></div>
-        <div id="stVerify">验证状态：尚未测试</div>
-      </div>
-      <pre id="cdpStatus">CDP 状态：未连接</pre>
-
-      <details class="fold">
-        <summary>当前已保存 Cookie 状态（SecretStorage 加密存储）</summary>
-        <div class="btn-row">
-          <button id="verifySaved" class="secondary">重新验证已保存的 Cookie</button>
-          <button id="copyLux" class="secondary">复制 lux -c 命令参数</button>
-          <button id="clearCookie" class="secondary">清除已保存 Cookie</button>
+      <div class="card queue-card">
+        <div class="queue-head">
+          <div><span class="title">下载队列</span><span class="desc">默认自动下载最高清画质 · 卡片内可直接编辑链接</span></div>
+          <span class="desc" id="queueCountLabel">0 个任务</span>
         </div>
-        <pre id="status">尚未保存 Cookie</pre>
-      </details>
 
-      <details class="fold">
-        <summary>B 站登录验证结果（nav 接口）</summary>
-        <pre id="verifyResult" style="margin-bottom:0">尚未验证</pre>
-      </details>
-
-      <details class="fold" id="dlLogFold">
-        <summary>Lux 下载日志</summary>
-
-        <div id="dlProgressCard" style="display:none; margin-top:10px; margin-bottom:12px; padding:10px 12px; background:var(--vscode-editor-inactiveSelectionBackground); border-radius:4px">
-          <div id="dlProgTitle" style="font-size:13px; font-weight:600; margin-bottom:4px; word-break:break-all">准备下载…</div>
-          <div id="dlProgFormat" style="font-size:12px; color:var(--vscode-textLink-foreground); margin-bottom:8px; word-break:break-all"></div>
-          <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px">
-            <div style="flex:1; height:10px; background:rgba(128,128,128,0.25); border-radius:5px; overflow:hidden">
-              <div id="dlProgFill" style="height:100%; width:0%; background:var(--vscode-progressBar-background, #0e70c0); transition:width .15s"></div>
-            </div>
-            <span id="dlProgPct" style="font-size:14px; font-weight:600; min-width:44px; text-align:right">0%</span>
+        <fieldset id="dirGate" class="clean-fs" disabled>
+          <div class="composer">
+            <input type="text" id="quickLinkInput" placeholder="粘贴 B 站视频链接（BV / av / b23.tv），点击添加或回车加入下方队列…">
+            <button id="addLinkBtn" class="btn" type="button">+ 添加链接</button>
+            <button id="downloadBtn" class="btn primary" type="button" disabled>开始下载 →</button>
           </div>
-          <div id="dlProgMeta" style="font-size:12px; opacity:0.8"></div>
-        </div>
+          <div id="linksContainer"></div>
+          <div class="empty-tip" id="emptyQueueTip">队列为空，在上方输入链接点击「添加链接」开始</div>
+        </fieldset>
+      </div>
+    </fieldset>
 
-        <pre id="luxLog" style="margin-bottom:0">暂无下载任务</pre>
-      </details>
+    <div class="card left-env-card">
+      <h3>运行环境 <button id="recheckEnvBtn" class="btn text-link" type="button" style="text-transform:none; letter-spacing:0"><span id="recheckSpin" class="spinner" style="display:none; width:10px; height:10px; margin-right:4px"></span><span id="recheckLabel">重新检测 ↻</span></button></h3>
+      <div class="kv-line"><span>Go 运行时</span><span id="stGo" class="mono"></span></div>
+      <div class="kv-line"><span>Lux 下载引擎</span><span id="stLux" class="mono"></span></div>
     </div>
   </div>
 

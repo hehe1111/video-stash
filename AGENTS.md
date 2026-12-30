@@ -10,7 +10,7 @@
   - `env-check.js`：本机 Go / Lux 环境检测（同步首屏直出与异步并行检测共用候选配置）。
   - `cookie-store.js`：SecretStorage 读写封装、Cookie 摘要、`nav` 接口登录验证。
   - `cdp-login.js`：受控 Chrome 启动/复用、CDP 抓取 Cookie、自动监听轮询与 Cookie 回灌。
-  - `lux-runner.js`：Lux 格式探测选最高清、下载子进程管理、`\r` 日志状态机解析、行级终止（`LuxRunner` 类 + 纯函数导出）。
+  - `lux-runner.js`：Lux 格式探测选最高清、全局串行队列（所有下载与重试都进同一队列，同一时刻最多 1 个 lux 下载子进程在运行，绝不并行）、行级终止（排队中和运行中均可取消）、`\r` 日志状态机解析（`LuxRunner` 类 + 纯函数导出）。
   - `html-template.js`：读取 `src/panel.html` 并用 `split().join()` 替换纯占位符（禁止用含 `$` 未防护的字符串 replace 直接拼用户数据）。
   - `panel-controller.js`：面板生命周期与前后端消息路由（`messageHandlers` 映射表，不用大 switch）。
 - **页面模板与样式**：`src/panel.html`（纯静态 HTML 骨架 + `__CSP_SOURCE__` / `__NONCE__` / `__CSS_URI__` / `__INIT_SCRIPT__` / `__MODULE_SCRIPT__` 占位符，禁止在 HTML 标签里拼 JS 表达式）、`webview.css`。
@@ -26,6 +26,7 @@
 - 提交前必须通过：
   - `node --check` 检查所有后端/前端 `.js` 文件
   - `node tests/rules.test.js`（ESM 纯函数单测）
+  - `node tests/serial-queue.test.js`（全局串行队列并发度与排队取消验证）
   - `node tests/webview.behavior.test.js`（本地 HTTP 加载原生 ESM 模块 + 真实 Chrome 行为回归测试；测试自带空闲端口选择与浏览器清理）
 - 安装本机验证：升 `package.json` 的 `version` → `npx --yes @vscode/vsce package --allow-missing-repository` → `code --install-extension <vsix>` → 提醒用户 **`Reload Window`**（VS Code 不重载会继续跑内存里的旧扩展代码）。
 - 保持项目目录下只保留最新版本的 `.vsix` 包（旧版清理掉）。
