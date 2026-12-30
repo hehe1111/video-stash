@@ -143,7 +143,8 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
 
     tagBadge.textContent = rowState.formatText && st === 'running' ? '1080P' : 'BV';
     metaEl.replaceChildren();
-    if (rowState.videoTitle && st === 'running') {
+    // 标题解析出来后，下载中及下载完成后均保持显示
+    if (rowState.videoTitle) {
       metaEl.appendChild(h('span', { style: { color: '#adbac7', fontWeight: 500 }, text: rowState.videoTitle }));
     } else if (st === 'running' && rowState.formatText) {
       metaEl.appendChild(h('span', { text: rowState.formatText }));
