@@ -269,7 +269,11 @@ const PAGE_TEST_SCRIPT = `(async function() {
 async function main() {
   const argMode = (process.argv.find((a) => a.startsWith('--mode=')) || '').split('=')[1];
   const mode = argMode || (fs.existsSync(path.join(ROOT, 'src/webview/dom.js')) ? 'modular' : 'legacy');
-  const port = 9240 + Math.floor(Math.random() * 50);
+  // 随机选未占用的空闲端口，防止残留测试浏览器实例占用端口导致连错浏览器
+  let port = 20000 + Math.floor(Math.random() * 20000);
+  while (await cdp.isCdpAlive(port) || await cdp.isCdpAlive(port + 3)) {
+    port = 20000 + Math.floor(Math.random() * 20000);
+  }
   const profileDir = path.join(os.tmpdir(), 'lux-test-profile-' + Date.now());
 
   // 跑两组初始场景（Cookie 未保存 / 已保存）覆盖首屏差异

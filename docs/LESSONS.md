@@ -48,3 +48,33 @@
 - 每次代码改动完成后立即 `git commit`（提交前跑 `node --check extension.js` 和 `node --check webview.js`），避免堆积几十个版本不提交。
 - 不要把 Cookie、token 写进代码、测试快照或提交进 Git（`.gitignore` 已拦截 `*cookie*.txt` / `*cookie*.json`）；完整 Cookie 存 `SecretStorage`，临时测试文件用后清理。
 - Git Bash 会把 `/PID` 转换成路径导致 `taskkill /PID` 报错；Windows 系统命令优先用 `powershell -NoProfile -Command` 执行。
+
+---
+
+## 8. 第二轮复盘（提交 `edaebb2` 之后）：功能迭代与声明式重构
+
+### 8.1 互斥状态散落修改，必然出现「加了锁忘了解锁」
+- **真实 Bug**：新增「下载中禁用删除按钮」用了独立的 `applyLockState()` 直接写 DOM，但 `downloadEnd` 分支只调了旧的 `refreshDownloadState()`（只刷新下载按钮），导致下载结束后「删除」按钮仍然禁用。同类隐患还有 15 秒兜底 `setTimeout` 直接写 `btn.disabled = false` 覆盖了「下载中锁定」状态。
+- **根因**：同一批 UI 属性被多个函数在不同分支散落修改，每加一个条件都要人肉记住去 N 个出口同步改，漏一个就是状态不对称。
+- **规避规则**：互斥/派生状态收敛为**单一 `render()` 从统一 `state` 计算**（如 `locked = isDownloading || isTaskBusy` 在一处映射到所有受影响控件）。事件、消息回调和定时器只改 `state` 再触发 `render`，绝不直接写 DOM。
+
+### 8.2 终止后台下载进程的正确姿势
+- **杀进程树而不是只杀主进程**：Windows 下 `lux` 会拉起 `ffmpeg` 等子进程，只调 `child.kill()` 可能留下孤儿进程继续写文件；应用 `execFile('taskkill', ['/PID', String(pid), '/T', '/F'])` 杀整棵树（Node 直接数组传参不经过 Git Bash，无 `/PID` 路径转换坑）。
+- **覆盖前置阶段**：下载前若有 `lux -i` 格式探测阶段（超时可达几十秒），探测子进程也要纳入可取消范围（用局部 `activeChild` 引用跟踪当前阶段的子进程，并用 `cancelled` 标志阻止探测完成后继续进入下载）。
+- **取消与失败分态**：状态至少分 `done / error / cancelled` 三态，用户主动取消不要计入失败统计；终止后保留已下载分片方便重试续传。
+
+### 8.3 重构时的三个隐蔽陷阱（基线测试救了场）
+- **「数据状态」与「渲染缓存状态」混用**：把 `rowState.taskStatus = s` 提前更新后，`renderStatusCol(s)` 里又判断 `if (rowState.taskStatus === taskStatus) return`，导致永远认为已渲染、永不更新 DOM。二者必须分开：Model 数据状态归 Model，「上次渲染成了什么样」的缓存变量只由渲染函数自己维护。
+- **变量改名残留**：`statusState` 改 `rowState` 漏改一处（还有无用占位字段残留）。改完状态变量名后先 `grep` 旧名字确认零残留，再跑语法和测试。
+- **统一 render 冲掉本地瞬态状态**：按钮点击后立即禁用的「防连点」状态，会被统一 `render()` 按 `taskStatus === 'running'` 重算回可用。把这类瞬态标志纳入状态计算（如 `cancelPending`），并靠基线测试里的断言（「点击终止后按钮必须为 disabled」）验证——这次正是基线测试兜住了这类回归。
+
+### 8.4 Safe Refactor 行为基线方法论（正面经验，值得固化）
+- **先写基线再动结构**：在未改代码上跑通覆盖全场景的测试（`tests/webview.behavior.test.js`，112 项断言）并用 `--out` 存 JSON 快照；重构后用**同一套断言**跑并做**逐字段深比较**（不仅比布尔，还比较文本和样式字符串值），做到 100% identical 再交付。
+- **断言锚定公共契约，不锚定内部实现**：断言 `textContent`、`disabled`、`style`、发出的消息结构等对外可观测结果，不断言内部 DOM dataset 细节，这样测试能跨「面条命令式」和「声明式组件化」两套实现复用。
+- **测试夹具适配与断言分离**：重构后 `getHtml` 资源引用方式变了（CSS/多 JS 外链），只改测试里「怎么把脚本/CSS 喂进测试页」的夹具适配代码，保持断言代码一行不改。
+- **双层测试网**：抽离纯逻辑到无 DOM 的 `rules.js` 后，可直接 Node `require` 写毫秒级单测（`tests/rules.test.js`）；浏览器层只保留交互/渲染集成测试。
+
+### 8.5 测试脚本自身的坑
+- **断言表达式笔误**：写出 `x && !x`（恒假）或 `!disabled === false`（双重否定绕弯）造成假失败/误报。断言直接用 `assert.strictEqual(actual, expected)` 或独立预期值比较；测试失败先审查断言本身，同时用其他独立断言交叉验证真伪。
+- **多轮浏览器测试端口/实例污染**：第一轮测试浏览器未关闭（代码里误只在第二轮才关），第二轮复用同端口时连到了旧浏览器实例，出现「目标 URL 肉眼看着一样，`includes` 却返回 false」的假象——实际旧实例标签页 URL 里是旧端口号。规则：每轮测试独立使用新端口 + 新 profile，结束必关 WS 并 `Browser.close` 等待退出，避免把环境串扰误判为代码不匹配。
+- 打包正式插件时通过 `.vscodeignore` 排除 `tests/**`、`docs/**`、`AGENTS.md`，让仓库保留测试但发布包干净。
