@@ -252,8 +252,9 @@ function getHtml(webview, scriptUri, initialLeftWidth = 580, initialDir = '', in
 
       <div class="download-zone">
         <fieldset id="cookieGate" class="clean-fs"${initialSummary.saved ? '' : ' disabled'}>
-          <div style="margin-bottom:8px">
+          <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px">
             <button id="chooseDir" class="outline" type="button" style="margin:0; padding:6px 16px"><span id="dirSpin" class="spinner" style="display:none"></span><span id="chooseDirLabel">选择保存目录</span></button>
+            <button id="openDirBtn" class="outline" type="button" style="margin:0; padding:6px 16px" title="在系统资源管理器中打开保存目录" disabled>打开保存目录</button>
           </div>
           <input type="text" id="dirPathInput" class="dir-input" style="width:100%; margin-bottom:10px; box-sizing:border-box" placeholder="目录绝对路径（可选目录后自动填入，也可手动修改）" value="${String(initialDir || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}">
 
@@ -798,6 +799,27 @@ async function createPanel(context) {
         case 'saveDir':
           await context.workspaceState.update('downloadDir', msg.dir || '');
           break;
+        case 'openDir': {
+          const dir = String(msg.dir || '').trim();
+          let isDir = false;
+          try {
+            isDir = Boolean(dir && fs.existsSync(dir) && fs.statSync(dir).isDirectory());
+          } catch {
+            isDir = false;
+          }
+          if (!isDir) {
+            vscode.window.showWarningMessage('保存目录不存在或不是有效文件夹，无法打开：' + (dir || '(空)'));
+            postCdpStatus('打开目录失败：目录不存在（' + dir + '）');
+            return;
+          }
+          if (process.platform === 'win32') {
+            const child = spawn('explorer.exe', [dir], { detached: true, stdio: 'ignore' });
+            child.unref();
+          } else {
+            await vscode.env.openExternal(vscode.Uri.file(dir));
+          }
+          break;
+        }
         case 'recheckEnv': {
           // 先立刻通知前端显示 loading，再异步检测；保证最短 500ms 的 loading 展示让用户能感知
           panel?.webview.postMessage({ type: 'envChecking' });

@@ -373,8 +373,15 @@ const vscode = acquireVsCodeApi();
   function onDirChanged() {
     const dir = $('dirPathInput').value.trim();
     $('dirGate').disabled = !dir;
+    $('openDirBtn').disabled = !dir;
     refreshDownloadState();
   }
+
+  $('openDirBtn').addEventListener('click', () => {
+    const dir = $('dirPathInput').value.trim();
+    if (!dir) return;
+    vscode.postMessage({ type: 'openDir', dir });
+  });
 
   $('dirPathInput').addEventListener('input', () => {
     onDirChanged();
