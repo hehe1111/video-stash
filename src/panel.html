@@ -17,53 +17,52 @@
     <span class="ver-tag" id="versionTag"></span>
   </div>
 
-  <div class="grid">
-    <div class="card left-cookie-card">
-      <h3>Cookie 连接 <span id="cookieBadge" style="font-size:10px"></span></h3>
-      <div class="tabs">
-        <button class="tab-btn active" id="tabBtnAuto" data-tab="auto">自动抓取 Cookie</button>
-        <button class="tab-btn" id="tabBtnManual" data-tab="manual">手动粘贴 Cookie</button>
-      </div>
+  <div class="layout-grid">
+    <div class="left-stack">
+      <div class="card left-cookie-card">
+        <h3>Cookie 连接 <span id="cookieBadge" style="font-size:10px"></span></h3>
+        <div class="tabs">
+          <button class="tab-btn active" id="tabBtnAuto" data-tab="auto">自动抓取 Cookie</button>
+          <button class="tab-btn" id="tabBtnManual" data-tab="manual">手动粘贴 Cookie</button>
+        </div>
 
-      <div class="tab-panel active" id="panel-auto">
-        <div class="cookie-state" id="cookieStateBox">
-          <div class="ic" id="cookieStateIcon">✓</div>
-          <div style="min-width:0">
-            <div class="cookie-line" id="stSaved"></div>
-            <div class="cookie-sub" id="stVerify">验证状态：尚未测试</div>
+        <div class="tab-panel active" id="panel-auto">
+          <div class="cookie-state" id="cookieStateBox">
+            <div class="ic" id="cookieStateIcon">✓</div>
+            <div style="min-width:0">
+              <div class="cookie-line" id="stSaved"></div>
+              <div class="cookie-sub" id="stVerify">验证状态：尚未测试</div>
+            </div>
+          </div>
+          <div class="full-btns">
+            <button class="btn primary" id="launchCdp">打开 / 复用受控 Chrome</button>
+            <div class="btn-pair">
+              <button class="btn" id="fetchNow">立即抓一次 Cookie</button>
+              <button class="btn" id="importFile">导入 Cookie 文件</button>
+            </div>
+          </div>
+          <div class="mini-actions">
+            <button type="button" id="stopPoll">停止自动监听</button>
+            <button type="button" id="verifySaved">重新验证</button>
+            <button type="button" id="copyLux">复制 lux -c 参数</button>
+            <button type="button" id="clearCookie">清除 Cookie</button>
           </div>
         </div>
-        <div class="full-btns">
-          <button class="btn primary" id="launchCdp">打开 / 复用受控 Chrome</button>
-          <div class="btn-pair">
-            <button class="btn" id="fetchNow">立即抓一次 Cookie</button>
-            <button class="btn" id="importFile">导入 Cookie 文件</button>
-          </div>
+
+        <div class="tab-panel" id="panel-manual">
+          <p class="hint">粘贴完整 Cookie（F12 → Network → 请求头 Cookie，需含 SESSDATA），粘贴后自动保存并验证：</p>
+          <textarea id="cookieInput" placeholder="SESSDATA=xxx; bili_jct=xxx; DedeUserID=xxx; ..."></textarea>
         </div>
-        <div class="mini-actions">
-          <button type="button" id="stopPoll">停止自动监听</button>
-          <button type="button" id="verifySaved">重新验证</button>
-          <button type="button" id="copyLux">复制 lux -c 参数</button>
-          <button type="button" id="clearCookie">清除 Cookie</button>
-        </div>
+
+        <pre id="cdpStatus" hidden style="display:none">CDP 状态：未连接</pre>
+
+        <details class="fold">
+          <summary>查看已保存 Cookie 与接口返回详情</summary>
+          <pre id="status"></pre>
+          <pre id="verifyResult">尚未验证</pre>
+        </details>
       </div>
 
-      <div class="tab-panel" id="panel-manual">
-        <p class="hint">粘贴完整 Cookie（F12 → Network → 请求头 Cookie，需含 SESSDATA），粘贴后自动保存并验证：</p>
-        <textarea id="cookieInput" placeholder="SESSDATA=xxx; bili_jct=xxx; DedeUserID=xxx; ..."></textarea>
-      </div>
-
-      <pre id="cdpStatus" hidden style="display:none">CDP 状态：未连接</pre>
-
-      <details class="fold">
-        <summary>查看已保存 Cookie 与接口返回详情</summary>
-        <pre id="status"></pre>
-        <pre id="verifyResult">尚未验证</pre>
-      </details>
-    </div>
-
-    <!-- cookieGate 用 display:contents 参与网格布局，同时保持原生 fieldset.disabled 级联禁用能力 -->
-    <fieldset id="cookieGate" class="clean-fs">
       <div class="card dir-card">
         <h3>保存位置</h3>
         <input type="text" id="dirPathInput" class="dir-input" placeholder="选择或输入目录绝对路径">
@@ -73,28 +72,33 @@
         </div>
       </div>
 
-      <div class="card queue-card">
-        <div class="queue-head">
-          <div><span class="title">下载队列</span><span class="desc">链接只读 · 自动最高清 · 填错请删除后重新添加</span></div>
-          <span class="desc" id="queueCountLabel">0 个任务</span>
+      <div class="card left-env-card">
+        <h3>运行环境 <button id="recheckEnvBtn" class="btn text-link" type="button" style="text-transform:none; letter-spacing:0"><span id="recheckSpin" class="spinner" style="display:none; width:10px; height:10px; margin-right:4px"></span><span id="recheckLabel">重新检测 ↻</span></button></h3>
+        <div class="kv-line"><span>Go 运行时</span><span id="stGo" class="mono"></span></div>
+        <div class="kv-line"><span>Lux 下载引擎</span><span id="stLux" class="mono"></span></div>
+      </div>
+    </div>
+
+    <div class="card queue-card">
+      <div class="queue-head">
+        <div><span class="title">下载队列</span><span class="desc">链接只读 · 自动最高清 · 填错请删除后重新添加</span></div>
+        <span class="desc" id="queueCountLabel">0 个任务</span>
+      </div>
+
+      <fieldset id="cookieGate" class="clean-fs">
+        <div class="composer">
+          <textarea id="quickLinkInput" rows="1" placeholder="粘贴 B 站视频链接（每行一个链接，可一次粘贴多条；多余空行自动忽略）…"></textarea>
+          <button id="addLinkBtn" class="btn" type="button">+ 添加链接</button>
+          <button id="downloadBtn" class="btn primary" type="button" disabled><span>开始下载</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v14M5 11l7 7 7-7"/></svg></button>
         </div>
 
         <fieldset id="dirGate" class="clean-fs" disabled>
-          <div class="composer">
-            <textarea id="quickLinkInput" rows="1" placeholder="粘贴 B 站视频链接（每行一个链接，可一次粘贴多条；多余空行自动忽略）…"></textarea>
-            <button id="addLinkBtn" class="btn" type="button">+ 添加链接</button>
-            <button id="downloadBtn" class="btn primary" type="button" disabled><span>开始下载</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v14M5 11l7 7 7-7"/></svg></button>
-          </div>
+          <div id="queueScrollBody" class="queue-scroll-body">
           <div id="linksContainer"></div>
           <div class="empty-tip" id="emptyQueueTip">队列为空，在上方输入链接点击「添加链接」开始</div>
+          </div>
         </fieldset>
-      </div>
-    </fieldset>
-
-    <div class="card left-env-card">
-      <h3>运行环境 <button id="recheckEnvBtn" class="btn text-link" type="button" style="text-transform:none; letter-spacing:0"><span id="recheckSpin" class="spinner" style="display:none; width:10px; height:10px; margin-right:4px"></span><span id="recheckLabel">重新检测 ↻</span></button></h3>
-      <div class="kv-line"><span>Go 运行时</span><span id="stGo" class="mono"></span></div>
-      <div class="kv-line"><span>Lux 下载引擎</span><span id="stLux" class="mono"></span></div>
+      </fieldset>
     </div>
   </div>
 

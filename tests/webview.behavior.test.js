@@ -287,7 +287,7 @@ const PAGE_TEST_SCRIPT = `(async function() {
 
   // 10. C2 Bento 网格布局结构检查
   clearSent();
-  results.bentoLayoutOk = Boolean(document.querySelector('.grid') && document.querySelector('.dir-card') && document.querySelector('.left-env-card') && document.querySelector('.left-cookie-card'));
+  results.bentoLayoutOk = Boolean(document.querySelector('.layout-grid') && document.querySelector('.dir-card') && document.querySelector('.left-env-card') && document.querySelector('.left-cookie-card'));
 
   return results;
 })()`;

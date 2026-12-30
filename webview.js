@@ -73,7 +73,7 @@ function render() {
 
   // Cookie 未连接时下方目录与队列区全禁用
   $('cookieGate').disabled = !state.cookieSaved;
-  $('dirGate').disabled = !dirText || !state.cookieSaved;
+  $('dirGate') && ($('dirGate').disabled = !dirText || !state.cookieSaved);
   $('dirPathInput').disabled = locked || !state.cookieSaved;
   $('openDirBtn').disabled = !dirText || !state.cookieSaved;
   $('chooseDir').disabled = locked || state.isChoosingDir || !state.cookieSaved;
@@ -115,8 +115,8 @@ function render() {
     locked,
   });
 
-  linkList.renderViews(views.map((v) => ({ ...v, locked })));
-  $('downloadBtn').disabled = !canDownload;
+  linkList.renderViews(views.map((v) => ({ ...v, locked: locked || !state.cookieSaved })));
+  $('downloadBtn').disabled = !canDownload || !state.cookieSaved || !dirText;
 
   const rowIds = linkList.getRowIds();
   $('emptyQueueTip').style.display = rowIds.length === 0 ? 'block' : 'none';
