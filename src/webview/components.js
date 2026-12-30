@@ -9,8 +9,8 @@ function setTone(el, tone) {
 }
 
 function envBadge(tone) {
-  if (tone === 'ok') return h('span', { class: 'env-badge env-badge-ok' }, iconSvg('ok'));
-  if (tone === 'err') return h('span', { class: 'env-badge env-badge-err' }, iconSvg('fail'));
+  if (tone === 'ok') return h('span', { class: 'env-badge env-badge-ok' }, '✓');
+  if (tone === 'err') return h('span', { class: 'env-badge env-badge-err' }, '✕');
   return null;
 }
 
