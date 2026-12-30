@@ -108,14 +108,14 @@ export function formatVerifyLine(info) {
 
 export function formatEnvGoLine(env) {
   return env && env.goInstalled
-    ? { text: '✅ ' + (env.goVersion || '已安装'), tone: 'ok' }
-    : { text: '❌ 未安装', tone: 'err' };
+    ? { text: (env.goVersion || '已安装'), tone: 'ok' }
+    : { text: '未安装', tone: 'err' };
 }
 
 export function formatEnvLuxLine(env) {
   return env && env.luxInstalled
-    ? { text: '✅ 已安装', tone: 'ok' }
-    : { text: '❌ 未安装', tone: 'err' };
+    ? { text: '已安装', tone: 'ok' }
+    : { text: '未安装', tone: 'err' };
 }
 
 export function formatVerifyResultText(msg) {

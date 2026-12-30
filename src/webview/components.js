@@ -8,6 +8,12 @@ function setTone(el, tone) {
   el.className = tone || '';
 }
 
+function envBadge(tone) {
+  if (tone === 'ok') return h('span', { class: 'env-badge env-badge-ok' }, iconSvg('ok'));
+  if (tone === 'err') return h('span', { class: 'env-badge env-badge-err' }, iconSvg('fail'));
+  return null;
+}
+
 export function createStatusLine(el) {
   return {
     render(vm) {
@@ -15,7 +21,12 @@ export function createStatusLine(el) {
         el.replaceChildren(spinner(), document.createTextNode(vm.text));
         el.className = '';
       } else {
-        el.textContent = vm.text;
+        const badge = envBadge(vm.tone);
+        if (badge) {
+          el.replaceChildren(badge, document.createTextNode(vm.text));
+        } else {
+          el.textContent = vm.text;
+        }
         setTone(el, vm.tone || '');
       }
     },
