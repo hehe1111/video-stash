@@ -73,7 +73,7 @@ function startStaticServer() {
 const PAGE_TEST_SCRIPT = `(async function() {
   // 等待真实 ESM 模块加载并发出 ready（最多 5 秒）
   for (let i = 0; i < 100 && !window.__sent.some((m) => m.type === 'ready'); i++) { await new Promise((r) => setTimeout(r, 50)); }
-  const results = {};
+  const results = {}; window.__liveResults = results; try {
   const $ = (id) => document.getElementById(id);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const lastMsg = (type) => [...window.__sent].reverse().find((m) => m.type === type);
@@ -190,16 +190,14 @@ const PAGE_TEST_SCRIPT = `(async function() {
   badItem.querySelector('.del-btn').click();
   results.errClearedWhenFixed = document.querySelectorAll('.link-item').length === 1 && $('downloadBtn').disabled === false;
 
-  // 重复链接提示与删除
+  // 添加重复链接：自动去重不添加，提示「有重复链接，已自动去重」闪烁，队列不污染且下载仍可点
   $('quickLinkInput').value = 'https://www.bilibili.com/video/BV19uW76YE7B';
   $('addLinkBtn').click();
-  items = document.querySelectorAll('.link-item');
-  let dupItem = items[1];
-  results.dupSecondRowText = dupItem.querySelector('.link-err').textContent;
+  results.dupSecondRowText = $('dedupeNotice').textContent;
   results.dupFirstRowNormal = item0.querySelector('.link-err').style.display === 'none';
-  results.dupDisablesDownload = $('downloadBtn').disabled === true;
-  dupItem.querySelector('.del-btn').click();
-  results.deleteRowRemovesDom = document.querySelectorAll('.link-item').length === 1 && $('downloadBtn').disabled === false;
+  results.dupDoesNotBlockDownload = document.querySelectorAll('.link-item').length === 1 && $('downloadBtn').disabled === false;
+  results.dedupeNoticeBlinking = $('dedupeNotice').style.display === 'block' && $('dedupeNotice').classList.contains('blinking');
+  $('dedupeNotice').style.display = 'none';
 
   // Ctrl+Enter 添加 b23.tv 合法链接
   $('quickLinkInput').value = 'https://b23.tv/abc123';
@@ -221,6 +219,18 @@ const PAGE_TEST_SCRIPT = `(async function() {
   // 清理多行测试卡片，仅保留初始合法 item0 供后续下载测试
   batchItems.slice(1).forEach((it) => it.querySelector('.del-btn').click());
   results.cleanupBatchRestoreDownload = document.querySelectorAll('.link-item').length === 1 && $('downloadBtn').disabled === false;
+
+  // 添加去重：重复链接直接去掉不添加，同时提示并闪烁动画
+  $('quickLinkInput').value = [
+    'https://www.bilibili.com/video/BV19uW76YE7B', // 与队列已有重复
+    'https://b23.tv/new1', // 新链接
+    'https://b23.tv/new1', // 本次内部重复
+  ].join(String.fromCharCode(10));
+  $('addLinkBtn').click();
+  results.dedupeOnlyAddsUnique = document.querySelectorAll('.link-item').length === 2 && $('dedupeNotice').style.display === 'block' && $('dedupeNotice').textContent.includes('有重复链接，已自动去重');
+  // 清理新增的新链接卡片，保留 item0
+  document.querySelectorAll('.link-item')[1].querySelector('.del-btn').click();
+  $('dedupeNotice').style.display = 'none';
 
   // 9. 批量下载生命周期、锁定、状态图标、重试、终止、进度展示、结束解锁
   clearSent();
@@ -290,6 +300,7 @@ const PAGE_TEST_SCRIPT = `(async function() {
   results.bentoLayoutOk = Boolean(document.querySelector('.layout-grid') && document.querySelector('.dir-card') && document.querySelector('.left-env-card') && document.querySelector('.left-cookie-card'));
 
   return results;
+  } catch (err) { results.__error = String((err && err.stack) || err); return results; }
 })()`;
 
 async function main() {

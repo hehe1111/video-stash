@@ -185,7 +185,24 @@ function resizeQuickInput() {
   if (el.value) el.style.height = Math.max(40, Math.min(220, el.scrollHeight + 4)) + 'px';
 }
 
-// 唯一添加入口：上方多行输入框，按换行拆成多个任务加入队列（忽略多余空行）
+let dedupeHideTimer = null;
+
+// 去重提示：显示并闪烁 5 下（每次 0.6s，共 3s），随后自动隐藏
+function showDedupeNotice() {
+  const el = $('dedupeNotice');
+  clearTimeout(dedupeHideTimer);
+  el.classList.remove('blinking');
+  el.style.display = 'block';
+  // 强制 reflow 确保连续触发时动画重新从第 1 下开始
+  void el.offsetWidth;
+  el.classList.add('blinking');
+  dedupeHideTimer = setTimeout(() => {
+    el.style.display = 'none';
+    el.classList.remove('blinking');
+  }, 5 * 600 + 100);
+}
+
+// 唯一添加入口：上方多行输入框，按换行拆成多个任务加入队列（先去重：重复的去掉并提示）
 function addFromQuickInput() {
   if (isLocked(state)) return;
   const input = $('quickLinkInput');
@@ -194,12 +211,15 @@ function addFromQuickInput() {
     input.focus();
     return;
   }
-  for (const line of lines) {
+  const existing = linkList.getRowsData().map((r) => r.value);
+  const { toAdd, hasDuplicate } = rules.dedupeLinks(lines, existing);
+  for (const line of toAdd) {
     linkList.addRow(line);
   }
   input.value = '';
   resizeQuickInput();
   render();
+  if (hasDuplicate) showDedupeNotice();
   input.focus();
 }
 

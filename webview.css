@@ -80,6 +80,12 @@ input.dir-input:disabled { opacity: 0.55; }
 .queue-head .title { font-size: 14px; font-weight: 600; color: #e6edf3; }
 .queue-head .desc { font-size: 11px; color: #7d8590; font-weight: 400; margin-left: 10px; }
 
+.dedupe-notice { margin-bottom: 8px; padding: 6px 11px; border-radius: 8px; font-size: 11.5px; font-weight: 500; color: #fbbf24; background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.3); }
+.dedupe-notice.blinking { animation: dedupeBlink 0.6s ease-in-out 5; }
+@keyframes dedupeBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
 .composer { display: flex; align-items: stretch; gap: 9px; margin-bottom: 14px; }
 .composer textarea { flex: 1; min-width: 0; height: 40px; min-height: 40px; resize: none; background: rgba(11,14,20,0.75); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 9px 13px; color: #e6edf3; font-size: 12px; font-family: Consolas, "Microsoft YaHei", sans-serif; line-height: 1.45; outline: none; box-sizing: border-box; }
 .composer textarea:focus { border-color: rgba(56,189,248,0.5); }

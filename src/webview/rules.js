@@ -35,6 +35,23 @@ export function normalizeLinkKey(v) {
   return (v || '').trim().replace(/\/+$/, '');
 }
 
+/** 添加前去重：与队列已有链接重复或本次内部重复的链接直接去掉 */
+export function dedupeLinks(lines, existingValues = []) {
+  const seen = new Set((existingValues || []).map((v) => normalizeLinkKey(v)).filter(Boolean));
+  const toAdd = [];
+  let hasDuplicate = false;
+  for (const line of lines) {
+    const key = normalizeLinkKey(line);
+    if (key && seen.has(key)) {
+      hasDuplicate = true;
+      continue;
+    }
+    if (key) seen.add(key);
+    toAdd.push(line);
+  }
+  return { toAdd, hasDuplicate };
+}
+
 export function isPasteCookieReady(text) {
   const v = (text || '').trim();
   return v.length > 20 && v.includes('=');

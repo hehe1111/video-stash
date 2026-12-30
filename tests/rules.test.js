@@ -31,6 +31,18 @@ assert.deepStrictEqual(rules.parseLinkInput('https://www.bilibili.com/video/BV19
   'https://www.bilibili.com/video/BV19uW76YE7B https://www.bilibili.com/video/BV1LBkYzyEiL',
 ]);
 
+// dedupeLinks：本次内部重复 + 与队列已有重复都去掉，规范化末尾斜杠
+const d1 = rules.dedupeLinks(
+  ['https://www.bilibili.com/video/BV19uW76YE7B', 'https://b23.tv/abc', 'https://b23.tv/abc/'],
+  ['https://www.bilibili.com/video/BV19uW76YE7B/']
+);
+assert.deepStrictEqual(d1.toAdd, ['https://b23.tv/abc']);
+assert.strictEqual(d1.hasDuplicate, true);
+
+const d2 = rules.dedupeLinks(['https://b23.tv/xyz'], []);
+assert.deepStrictEqual(d2.toAdd, ['https://b23.tv/xyz']);
+assert.strictEqual(d2.hasDuplicate, false);
+
 // 2. 粘贴 Cookie 门槛
 assert.strictEqual(rules.isPasteCookieReady('SESSDATA=' + 'a'.repeat(20)), true);
 assert.strictEqual(rules.isPasteCookieReady('short=1'), false);
