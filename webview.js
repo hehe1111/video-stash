@@ -40,6 +40,35 @@ let chooseDirFallbackTimer = null;
 
 if ($('versionTag') && INIT.version) $('versionTag').textContent = 'v' + INIT.version;
 
+// ---------- 全局字体大小缩放（等比缩放并补偿视口高度保持内部滚动） ----------
+const FONT_SCALES = [0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5];
+let fontScale = FONT_SCALES.includes(INIT.fontScale) ? INIT.fontScale : 1.0;
+
+function applyFontScale(persist) {
+  document.body.style.zoom = String(fontScale);
+  // zoom 缩放后 100vh 会按倍数放大，按 1/scale 补偿确保队列列表仍在视口内滚动
+  document.body.style.height = (100 / fontScale) + 'vh';
+  $('fontMinusBtn').disabled = fontScale <= FONT_SCALES[0];
+  $('fontPlusBtn').disabled = fontScale >= FONT_SCALES[FONT_SCALES.length - 1];
+  if (persist) send({ type: 'saveFontScale', scale: fontScale });
+}
+
+$('fontMinusBtn').addEventListener('click', () => {
+  const idx = FONT_SCALES.indexOf(fontScale);
+  if (idx > 0) {
+    fontScale = FONT_SCALES[idx - 1];
+    applyFontScale(true);
+  }
+});
+$('fontPlusBtn').addEventListener('click', () => {
+  const idx = FONT_SCALES.indexOf(fontScale);
+  if (idx !== -1 && idx < FONT_SCALES.length - 1) {
+    fontScale = FONT_SCALES[idx + 1];
+    applyFontScale(true);
+  }
+});
+applyFontScale(false);
+
 function isLocked(stateObj) {
   return Boolean(stateObj.isDownloading || stateObj.isTaskBusy);
 }

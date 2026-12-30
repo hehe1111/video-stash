@@ -104,6 +104,7 @@ export class PanelController {
       };
       const initData = {
         leftWidth: this.context.workspaceState.get('leftWidth', 580),
+        fontScale: this.context.workspaceState.get('fontScale', 1.0),
         envOk: Boolean(initialEnv.goInstalled && initialEnv.luxInstalled),
         env: initialEnv,
         summary: initialSummary,
@@ -148,6 +149,11 @@ export class PanelController {
       saveLeftWidth: async (msg) => {
         if (typeof msg.width === 'number' && msg.width >= 340) {
           await ctx.workspaceState.update('leftWidth', msg.width);
+        }
+      },
+      saveFontScale: async (msg) => {
+        if (typeof msg.scale === 'number' && msg.scale >= 0.7 && msg.scale <= 1.6) {
+          await ctx.workspaceState.update('fontScale', msg.scale);
         }
       },
       chooseDir: async (msg) => {
