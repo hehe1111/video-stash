@@ -93,7 +93,7 @@ function render() {
   $('chooseDir').disabled = locked || state.isChoosingDir || !state.cookieSaved;
   $('addLinkBtn').disabled = locked || !dirText || !state.cookieSaved;
   $('quickLinkInput').disabled = locked || !dirText || !state.cookieSaved;
-  $('chooseDirLabel').textContent = state.isChoosingDir ? '正在打开…' : '选择目录';
+  $('chooseDirLabel').textContent = state.isChoosingDir ? '正在打开…' : '选择保存目录';
   $('dirSpin').style.display = state.isChoosingDir ? 'inline-block' : 'none';
   if ($('dirPathInput').value !== state.dir) $('dirPathInput').value = state.dir;
 

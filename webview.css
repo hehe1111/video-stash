@@ -52,6 +52,7 @@ button:disabled { opacity: 0.38 !important; cursor: not-allowed !important; box-
 .full-btns { display: flex; flex-direction: column; gap: 8px; }
 .btn-pair { display: flex; gap: 8px; }
 .btn-pair .btn { flex: 1; font-size: 11.5px; padding: 7px 6px; }
+.dir-btn-pair .btn { flex: 1 1 0; min-width: 0; }
 .mini-actions { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 9px; }
 .mini-actions button { background: transparent; border: none; color: #7d8590; font-size: 11px; padding: 2px 0; cursor: pointer; }
 .mini-actions button:hover { color: #38bdf8; }

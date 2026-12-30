@@ -146,7 +146,7 @@ const PAGE_TEST_SCRIPT = `(async function() {
   results.chooseDirLoadingImmediate = $('chooseDir').disabled && $('chooseDirLabel').textContent === '正在打开…' && $('dirSpin').style.display !== 'none';
   results.chooseDirMsgSent = Boolean(lastMsg('chooseDir'));
   window.__sendFromExt({ type: 'dirChooseDone', ok: false, message: '已取消目录选择' });
-  results.chooseDirRestoredAfterCancel = !$('chooseDir').disabled && $('chooseDirLabel').textContent === '选择目录';
+  results.chooseDirRestoredAfterCancel = !$('chooseDir').disabled && $('chooseDirLabel').textContent === '选择保存目录';
   results.cdpStatusUpdatedByDirCancel = $('cdpStatus').textContent.includes('已取消目录选择');
 
   clearSent();
