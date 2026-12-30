@@ -132,8 +132,9 @@ const vscode = acquireVsCodeApi();
       $('dlProgMeta').textContent = meta.join('   ·   ');
     } else if (msg.type === 'downloadEnd') {
       isDownloading = false;
-      $('dlProgMeta').textContent = '本批任务结束：成功 ' + (msg.successCount || 0) + ' 个，失败 ' + (msg.failCount || 0) + ' 个';
-      refreshDownloadState();
+      isTaskBusy = false;
+      $('dlProgMeta').textContent = '本批任务结束：成功 ' + (msg.successCount || 0) + ' 个，失败 ' + (msg.failCount || 0) + ' 个' + (msg.cancelCount ? '，已终止 ' + msg.cancelCount + ' 个' : '');
+      applyLockState();
     } else if (msg.type === 'envChecking') {
       $('stGo').innerHTML = '<span class="spinner"></span>Go 环境：正在重新检测…';
       $('stLux').innerHTML = '<span class="spinner"></span>Lux 工具：正在重新检测…';
@@ -278,6 +279,7 @@ const vscode = acquireVsCodeApi();
 
   const SVG_OK = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#3fb950" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" title="下载完成"><path d="M2.5 8.5l3.5 3.5L13.5 4"/></svg>';
   const SVG_FAIL = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#f14c4c" stroke-width="2.2" stroke-linecap="round" title="下载失败"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+  const SVG_CANCEL = '<svg width="14" height="14" viewBox="0 0 16 16" fill="#999" title="已终止"><rect x="3.5" y="3.5" width="9" height="9" rx="1"/></svg>';
   const SVG_RETRY = '<button type="button" class="icon-btn retry-btn" title="下载重试"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8a5 5 0 1 1-1.4-3.5"/><path d="M13.2 2.2v3h-3"/></svg></button>';
 
   let rowSeq = 0;
@@ -285,6 +287,11 @@ const vscode = acquireVsCodeApi();
   function setItemStatus(rowId, status, percent) {
     const item = document.querySelector('.link-item[data-row-id="' + rowId + '"]');
     if (!item) return;
+    const cancelBtn = item.querySelector('.cancel-btn');
+    // 「终止」按钮常显，仅下载中可点击，其余状态禁用置灰
+    if (cancelBtn) {
+      cancelBtn.disabled = status !== 'running';
+    }
     const col = item.querySelector('.status-col');
     // 状态未变化时不重绘 DOM，避免 spinner 元素被反复重建导致 CSS 动画不断重置
     if (col.dataset.status === status) {
@@ -292,10 +299,11 @@ const vscode = acquireVsCodeApi();
     }
     col.dataset.status = status;
     if (status === 'running') {
-      // 左侧显示圆形 loading 图标，下载期间持续旋转，完成/失败后替换为图标
       col.innerHTML = '<span class="spinner" title="下载中" style="margin-right:0; width:16px; height:16px; border-width:2.5px"></span>';
     } else if (status === 'done') {
       col.innerHTML = SVG_OK;
+    } else if (status === 'cancelled') {
+      col.innerHTML = SVG_CANCEL + SVG_RETRY;
     } else if (status === 'error') {
       col.innerHTML = SVG_FAIL + SVG_RETRY;
     } else {
@@ -315,6 +323,7 @@ const vscode = acquireVsCodeApi();
           '<button type="button" class="clear-btn" title="清空">✕</button>' +
         '</div>' +
         '<button type="button" class="del-btn outline" title="删除该输入框">删除</button>' +
+        '<button type="button" class="cancel-btn outline" title="终止该链接的下载" disabled>终止</button>' +
         '<div class="status-col"></div>' +
       '</div>' +
       '<div class="link-err">非法 B 站视频链接</div>';
@@ -337,6 +346,14 @@ const vscode = acquireVsCodeApi();
       item.dataset.errShown = '0';
       validateAllItems(null);
       input.focus();
+    });
+
+    // 终止下载按钮：点击发送取消指令，立即禁用防连点，等后端回 cancelled 状态
+    item.querySelector('.cancel-btn').addEventListener('click', () => {
+      if (item.querySelector('.status-col').dataset.status !== 'running') return;
+      const btn = item.querySelector('.cancel-btn');
+      btn.disabled = true;
+      vscode.postMessage({ type: 'cancelDownload', id: rowId });
     });
 
     // 规则 4：右侧删除按钮

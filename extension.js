@@ -47,6 +47,16 @@ async function checkLocalEnvAsync() {
   return cachedEnv;
 }
 
+/** 跨平台杀整棵进程树（包含 lux 拉起的 ffmpeg 等子进程），防止残留后台继续下载 */
+function killProcessTree(pid) {
+  if (!pid) return;
+  if (process.platform === 'win32') {
+    execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => {});
+  } else {
+    try { process.kill(-pid, 'SIGKILL'); } catch { try { process.kill(pid, 'SIGKILL'); } catch {} }
+  }
+}
+
 function tryExecSync(cmd, args, timeoutMs = 2000) {
   try {
     const out = execFileSync(cmd, args, { timeout: timeoutMs, windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -175,6 +185,7 @@ function getHtml(webview, scriptUri, initialLeftWidth = 580, initialDir = '', in
   .link-item { margin-bottom: 10px; }
   .link-row { display: flex; align-items: center; gap: 8px; height: 30px; }
   .link-row .del-btn { height: 30px; padding: 0 14px; margin: 0; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .link-row .cancel-btn { height: 30px; padding: 0 10px; margin: 0; font-size: 12px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: var(--vscode-errorForeground, #f14c4c); border-color: rgba(241, 76, 76, 0.5); }
   .link-err { display: none; color: var(--vscode-errorForeground, #f14c4c); font-size: 12px; margin-top: 4px; }
   .status-col { flex: 0 0 60px; width: 60px; height: 30px; display: flex; align-items: center; justify-content: flex-start; gap: 6px; }
   .prog-wrap { display: flex; align-items: center; gap: 5px; }
@@ -509,6 +520,7 @@ async function createPanel(context) {
   };
 
   const runningIds = new Set();
+  const cancelHandlers = new Map();
   let isBatchRunning = false;
 
   const pushBusyState = () => {
@@ -521,25 +533,34 @@ async function createPanel(context) {
   };
 
   /** 先用 lux -i 探测全部可用视频流格式 */
-  const probeLuxStreams = (luxBin, cookie, url) => {
+  const probeLuxStreams = (luxBin, cookie, url, onChild) => {
     return new Promise((resolve) => {
       let stdout = '';
       let stderr = '';
       let done = false;
       const child = spawn(luxBin, ['-i', '-c', cookie, url], { windowsHide: true });
+      if (typeof onChild === 'function') onChild(child);
+
+      const finishProbe = (res) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        if (typeof onChild === 'function') onChild(null);
+        resolve(res);
+      };
 
       const timer = setTimeout(() => {
-        if (!done) { done = true; try { child.kill(); } catch {} resolve({ ok: false, streams: [], title: '' }); }
+        try { child.kill(); } catch {}
+        finishProbe({ ok: false, streams: [], title: '' });
       }, 30000);
 
       child.stdout?.on('data', (d) => { stdout += d.toString(); });
       child.stderr?.on('data', (d) => { stderr += d.toString(); });
       child.on('error', () => {
-        if (!done) { done = true; clearTimeout(timer); resolve({ ok: false, streams: [], title: '' }); }
+        finishProbe({ ok: false, streams: [], title: '' });
       });
       child.on('close', (code) => {
         if (done) return;
-        done = true;
         clearTimeout(timer);
         const clean = (stdout + '\n' + stderr).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
         const titleM = clean.match(/^\s*Title:\s*(.+)$/m);
@@ -560,6 +581,7 @@ async function createPanel(context) {
             if (sM) cur.size = sM[1].trim();
           }
         }
+        if (typeof onChild === 'function') onChild(null);
         resolve({ ok: code === 0 && streams.length > 0, streams, title });
       });
     });
@@ -620,8 +642,15 @@ async function createPanel(context) {
 
   /** 模拟终端：\r 覆盖当前行，\n 才提交为新行；进度条不进文本日志，单独走进度条卡片 */
   const runSingleLux = async (id, url, dir, cookie, label = '') => {
-    if (runningIds.has(id)) return Promise.resolve(false);
+    if (runningIds.has(id)) return 'error';
     runningIds.add(id);
+    let cancelled = false;
+    let activeChild = null;
+    cancelHandlers.set(id, () => {
+      if (cancelled) return;
+      cancelled = true;
+      if (activeChild && activeChild.pid) killProcessTree(activeChild.pid);
+    });
     pushBusyState();
 
     const luxBin = cachedEnv.luxBin || resolveLuxBin();
@@ -683,8 +712,21 @@ async function createPanel(context) {
     appendNote(`>>> 正在解析视频格式${label ? `（${label}）` : ''}: ${url}`);
     panel?.webview.postMessage({ type: 'downloadFormat', formatText: '正在解析可用格式…' });
 
-    // 1) 先用 lux -i 探测可用格式并选最高清
-    const probe = await probeLuxStreams(luxBin, cookie, url);
+    // 1) 先用 lux -i 探测可用格式并选最高清（支持探测阶段被终止）
+    const probe = await probeLuxStreams(luxBin, cookie, url, (c) => { activeChild = c; });
+
+    const finishCancelledBeforeDl = () => {
+      activeChild = null;
+      runningIds.delete(id);
+      cancelHandlers.delete(id);
+      pushBusyState();
+      postItemStatus(id, 'cancelled');
+      appendNote(`>>> 已终止下载（用户取消）：${url}`);
+      return 'cancelled';
+    };
+
+    if (cancelled) return finishCancelledBeforeDl();
+
     let best = null;
     if (probe.ok && probe.streams.length > 0) {
       best = pickBestStream(probe.streams);
@@ -710,27 +752,35 @@ async function createPanel(context) {
       const dlArgs = ['-c', cookie];
       if (best) dlArgs.push('-f', best.id);
       dlArgs.push('-o', dir, url);
+      if (cancelled) {
+        resolveTask(finishCancelledBeforeDl());
+        return;
+      }
       const child = spawn(luxBin, dlArgs, { cwd: dir, windowsHide: true });
+      activeChild = child;
       child.stdout?.on('data', feedOutput);
       child.stderr?.on('data', feedOutput);
 
       let settled = false;
-      const finish = (ok, msg) => {
+      const finish = (status, msg) => {
         if (settled) return;
         settled = true;
+        activeChild = null;
         runningIds.delete(id);
+        cancelHandlers.delete(id);
         pushBusyState();
-        postItemStatus(id, ok ? 'done' : 'error', ok ? 100 : undefined);
+        postItemStatus(id, status, status === 'done' ? 100 : undefined);
         appendNote(msg);
-        resolveTask(ok);
+        resolveTask(status);
       };
 
       child.on('error', (err) => {
-        finish(false, `>>> 启动 lux 失败：${err.message}`);
+        finish(cancelled ? 'cancelled' : 'error', cancelled ? `>>> 已终止下载（用户取消）：${url}` : `>>> 启动 lux 失败：${err.message}`);
       });
       child.on('close', (code) => {
-        if (code === 0) finish(true, `>>> 下载完成：${url}`);
-        else finish(false, `>>> 下载失败（exit code=${code}）：${url}，可点击该行右侧重试图标重试`);
+        if (cancelled) finish('cancelled', `>>> 已终止下载（用户取消，已下载分片保留可重试续传）：${url}`);
+        else if (code === 0) finish('done', `>>> 下载完成：${url}`);
+        else finish('error', `>>> 下载失败（exit code=${code}）：${url}，可点击该行右侧重试图标重试`);
       });
     });
   };
@@ -820,6 +870,14 @@ async function createPanel(context) {
           }
           break;
         }
+        case 'cancelDownload': {
+          const handler = cancelHandlers.get(String(msg.id || ''));
+          if (handler) {
+            handler();
+            postCdpStatus('已发送终止指令，正在停止对应下载进程…');
+          }
+          break;
+        }
         case 'recheckEnv': {
           // 先立刻通知前端显示 loading，再异步检测；保证最短 500ms 的 loading 展示让用户能感知
           panel?.webview.postMessage({ type: 'envChecking' });
@@ -861,17 +919,20 @@ async function createPanel(context) {
 
           let okCount = 0;
           let failCount = 0;
+          let cancelCount = 0;
           try {
             for (let i = 0; i < items.length; i++) {
               const it = items[i];
               const label = `第 ${i + 1}/${items.length} 个`;
-              const ok = await runSingleLux(it.id, String(it.url).trim(), dir, cookie, label);
-              if (ok) okCount++; else failCount++;
+              const r = await runSingleLux(it.id, String(it.url).trim(), dir, cookie, label);
+              if (r === 'done') okCount++;
+              else if (r === 'cancelled') cancelCount++;
+              else failCount++;
             }
           } finally {
             isBatchRunning = false;
+            panel?.webview.postMessage({ type: 'downloadEnd', successCount: okCount, failCount, cancelCount });
             pushBusyState();
-            panel?.webview.postMessage({ type: 'downloadEnd', successCount: okCount, failCount });
           }
           break;
         }
