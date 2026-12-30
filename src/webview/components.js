@@ -223,6 +223,10 @@ export function createLinkList(container, baseHandlers) {
         rows.delete(id);
       }
     },
+    clear() {
+      rows.forEach((comp) => comp.remove());
+      rows.clear();
+    },
     getRowsData() {
       return Array.from(rows.entries()).map(([id, comp]) => ({
         id,

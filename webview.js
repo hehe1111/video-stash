@@ -150,6 +150,7 @@ function render() {
   const rowIds = linkList.getRowIds();
   $('emptyQueueTip').style.display = rowIds.length === 0 ? 'block' : 'none';
   $('queueCountLabel').textContent = rowIds.length + ' 个任务';
+  $('clearQueueBtn').disabled = locked || rowIds.length === 0;
 }
 
 function setState(patch) {
@@ -187,6 +188,11 @@ const COMMAND_BINDINGS = [
   }],
   ['addLinkBtn', 'click', () => {
     addFromQuickInput();
+  }],
+  ['clearQueueBtn', 'click', () => {
+    if (isLocked(state)) return;
+    linkList.clear();
+    render();
   }],
   ['downloadBtn', 'click', () => {
     const rows = linkList.getRowsData();

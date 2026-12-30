@@ -306,6 +306,18 @@ const PAGE_TEST_SCRIPT = `(async function() {
   $('fontMinusBtn').click();
   results.fontScaleDownOk = document.body.style.zoom === '1' && Boolean(lastMsg('saveFontScale') && lastMsg('saveFontScale').scale === 1.0);
 
+  // 一键清空队列按钮：空闲时可点并清空全部，下载中禁用
+  window.__sendFromExt({ type: 'downloadBusyState', busy: true });
+  const busyClearDisabled = $('clearQueueBtn').disabled === true;
+  window.__sendFromExt({ type: 'downloadBusyState', busy: false });
+  $('quickLinkInput').value = 'https://b23.tv/clear1';
+  $('addLinkBtn').click();
+  const enabledBeforeClear = !$('clearQueueBtn').disabled;
+  $('clearQueueBtn').click();
+  results.clearQueueBtnOk = busyClearDisabled && enabledBeforeClear && document.querySelectorAll('.link-item').length === 0 && $('clearQueueBtn').disabled === true;
+  // 恢复一条合法卡片供环境检查等断言不受影响（本段已接近末尾，仍保持队列干净即可）
+  window.__sendFromExt({ type: 'envStatus', env: { goInstalled: true, luxInstalled: true, goVersion: 'go1.23.1' } });
+
   return results;
   } catch (err) { results.__error = String((err && err.stack) || err); return results; }
 })()`;
