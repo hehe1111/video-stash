@@ -29,17 +29,13 @@ const oneValid = rules.computeLinksView(
 assert.strictEqual(oneValid.canDownload, true);
 assert.strictEqual(oneValid.views[0].errorText, '');
 
-const unblurredBad = rules.computeLinksView(
+// 队列只读后：非法链接入队即标红（不依赖 blur）
+const badItemRes = rules.computeLinksView(
   [{ id: 'r1', value: 'bad-link', errorShown: false }],
-  { blurredId: null, envOk: true, busy: false, locked: false }
+  { envOk: true, busy: false, locked: false }
 );
-assert.strictEqual(unblurredBad.views[0].errorText, '');
-const blurredBad = rules.computeLinksView(
-  [{ id: 'r1', value: 'bad-link', errorShown: false }],
-  { blurredId: 'r1', envOk: true, busy: false, locked: false }
-);
-assert.strictEqual(blurredBad.views[0].errorText, '非法 B 站视频链接');
-assert.strictEqual(blurredBad.views[0].errorShown, true);
+assert.strictEqual(badItemRes.views[0].errorText, '非法 B 站视频链接');
+assert.strictEqual(badItemRes.canDownload, false);
 
 const dup = rules.computeLinksView(
   [

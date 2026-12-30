@@ -35,7 +35,6 @@ const state = {
   isTaskBusy: false,
 };
 
-let pendingBlurRowId = null;
 let pasteTimer = null;
 let chooseDirFallbackTimer = null;
 
@@ -45,21 +44,8 @@ function isLocked(stateObj) {
   return Boolean(stateObj.isDownloading || stateObj.isTaskBusy);
 }
 
-// ---------- 链接行组件（事件回调只更新状态并触发 render） ----------
+// ---------- 链接卡片组件（队列只读，事件回调只更新状态并触发 render） ----------
 const rowCallbacks = {
-  onBlur(id) {
-    pendingBlurRowId = id;
-    render();
-  },
-  onInput() {
-    render();
-  },
-  onClear(id) {
-    linkList.setInputValue(id, '');
-    linkList.setErrorShownFlag(id, false);
-    render();
-    linkList.focusRow(id);
-  },
   onDelete(id) {
     linkList.removeRow(id);
     render();
@@ -124,12 +110,10 @@ function render() {
   // 链接列表视图派生
   const rowsData = linkList.getRowsData();
   const { views, canDownload } = rules.computeLinksView(rowsData, {
-    blurredId: pendingBlurRowId,
     envOk: state.envOk,
     busy: isLocked(state),
     locked,
   });
-  pendingBlurRowId = null;
 
   linkList.renderViews(views.map((v) => ({ ...v, locked })));
   $('downloadBtn').disabled = !canDownload;
@@ -173,10 +157,7 @@ const COMMAND_BINDINGS = [
     chooseDirFallbackTimer = setTimeout(() => setState({ isChoosingDir: false }), 15000);
   }],
   ['addLinkBtn', 'click', () => {
-    const val = $('quickLinkInput').value.trim();
-    linkList.addRow(val);
-    $('quickLinkInput').value = '';
-    render();
+    addFromQuickInput();
   }],
   ['downloadBtn', 'click', () => {
     const rows = linkList.getRowsData();
@@ -197,14 +178,25 @@ for (const [id, eventName, handler] of COMMAND_BINDINGS) {
   if (el) el.addEventListener(eventName, handler);
 }
 
+// 唯一添加入口：上方输入框（点击「添加链接」或回车），添加后清空方便连续输入
+function addFromQuickInput() {
+  if (isLocked(state)) return;
+  const input = $('quickLinkInput');
+  const val = input.value.trim();
+  if (!val) {
+    input.focus();
+    return;
+  }
+  linkList.addRow(val);
+  input.value = '';
+  render();
+  input.focus();
+}
+
 $('quickLinkInput').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();
-    const val = $('quickLinkInput').value.trim();
-    if (!val) return;
-    linkList.addRow(val);
-    $('quickLinkInput').value = '';
-    render();
+    addFromQuickInput();
   }
 });
 

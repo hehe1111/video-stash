@@ -167,60 +167,48 @@ const PAGE_TEST_SCRIPT = `(async function() {
   window.__sendFromExt({ type: 'dirSelected', dir: 'E:\\\\picked' });
   results.dirSelectedEcho = $('dirPathInput').value === 'E:\\\\picked';
 
-  // 8. 链接行增删、合法性、清空、重复检测
+  // 8. 队列只读、仅上方入口添加、非法与重复提示、删除重加
   clearSent();
+  $('quickLinkInput').value = '';
   $('addLinkBtn').click();
-  results.rowAddedAndZeroNotApplicable = document.querySelectorAll('.link-item').length === 1 && $('downloadBtn').disabled === true;
-  let item0 = document.querySelectorAll('.link-item')[0];
-  let inp0 = item0.querySelector('.link-input');
+  results.noEmptyRowAdded = document.querySelectorAll('.link-item').length === 0;
 
-  inp0.value = 'https://www.bilibili.com/video/BV19uW76YE7B';
-  inp0.dispatchEvent(new Event('input'));
+  $('quickLinkInput').value = 'https://www.bilibili.com/video/BV19uW76YE7B';
+  $('addLinkBtn').click();
+  let item0 = document.querySelectorAll('.link-item')[0];
+  results.rowAddedAndZeroNotApplicable = Boolean(item0) && $('quickLinkInput').value === '';
+  results.readonlyNoInputNoClear = Boolean(item0) && item0.querySelector('.link-input') === null && item0.querySelector('.clear-btn') === null && item0.querySelector('.link-readonly').textContent === 'https://www.bilibili.com/video/BV19uW76YE7B';
   results.downloadEnabledWithOneValid = $('downloadBtn').disabled === false;
 
-  // 非法链接失焦标红
-  inp0.value = 'https://example.com/not-bili';
-  inp0.dispatchEvent(new Event('blur'));
-  results.invalidBlurErrText = item0.querySelector('.link-err').textContent;
-  results.invalidBlurErrShown = item0.querySelector('.link-err').style.display === 'block' && inp0.style.borderColor !== '' && $('downloadBtn').disabled;
-
-  // 输入改成合法立即恢复（已标红状态）
-  inp0.value = 'https://www.bilibili.com/video/av12345';
-  inp0.dispatchEvent(new Event('input'));
-  results.errClearedWhenFixed = item0.querySelector('.link-err').style.display === 'none' && $('downloadBtn').disabled === false;
-
-  // 添加第二行重复链接
+  // 填错的链接只读标红，不可编辑，删除后恢复
+  $('quickLinkInput').value = 'https://example.com/not-bili';
   $('addLinkBtn').click();
-  const items = document.querySelectorAll('.link-item');
-  const item1 = items[1];
-  const inp1 = item1.querySelector('.link-input');
-  inp1.value = inp0.value;
-  inp1.dispatchEvent(new Event('input'));
-  results.dupSecondRowText = item1.querySelector('.link-err').textContent;
+  let items = document.querySelectorAll('.link-item');
+  let badItem = items[items.length - 1];
+  results.invalidBlurErrText = badItem.querySelector('.link-err').textContent;
+  results.invalidBlurErrShown = badItem.querySelector('.link-err').style.display === 'block' && badItem.querySelector('.link-readonly').classList.contains('has-err') && badItem.querySelector('.link-input') === null && $('downloadBtn').disabled === true;
+  badItem.querySelector('.del-btn').click();
+  results.errClearedWhenFixed = document.querySelectorAll('.link-item').length === 1 && $('downloadBtn').disabled === false;
+
+  // 重复链接提示与删除
+  $('quickLinkInput').value = 'https://www.bilibili.com/video/BV19uW76YE7B';
+  $('addLinkBtn').click();
+  items = document.querySelectorAll('.link-item');
+  let dupItem = items[1];
+  results.dupSecondRowText = dupItem.querySelector('.link-err').textContent;
   results.dupFirstRowNormal = item0.querySelector('.link-err').style.display === 'none';
   results.dupDisablesDownload = $('downloadBtn').disabled === true;
-
-  // 清空图标清空第二行
-  item1.querySelector('.clear-btn').click();
-  results.clearBtnEmptiesInput = inp1.value === '' && item1.querySelector('.link-err').style.display === 'none' && document.activeElement === inp1 && $('downloadBtn').disabled === true;
-
-  // 删除第二行恢复
-  item1.querySelector('.del-btn').click();
+  dupItem.querySelector('.del-btn').click();
   results.deleteRowRemovesDom = document.querySelectorAll('.link-item').length === 1 && $('downloadBtn').disabled === false;
 
-  // b23.tv 合法
-  inp0.value = 'https://b23.tv/abc123';
-  inp0.dispatchEvent(new Event('input'));
-  results.b23Valid = $('downloadBtn').disabled === false;
+  // 回车添加 b23.tv 合法链接
+  $('quickLinkInput').value = 'https://b23.tv/abc123';
+  $('quickLinkInput').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  results.b23Valid = document.querySelectorAll('.link-item').length === 2 && document.querySelectorAll('.link-item')[1].querySelector('.link-readonly').textContent === 'https://b23.tv/abc123' && $('downloadBtn').disabled === false;
+  document.querySelectorAll('.link-item')[1].querySelector('.del-btn').click();
 
-  // 9. 批量下载生命周期、锁定、状态图标、重试、终止、进度卡片、结束解锁
+  // 9. 批量下载生命周期、锁定、状态图标、重试、终止、进度展示、结束解锁
   clearSent();
-  inp0.value = 'https://www.bilibili.com/video/BV19uW76YE7B';
-  inp0.dispatchEvent(new Event('input'));
-  item0.querySelector('.link-input').value = 'https://www.bilibili.com/video/BV19uW76YE7B';
-  // 手动把行内值设合法后触发 input
-  inp0.value = 'https://www.bilibili.com/video/BV19uW76YE7B';
-  inp0.dispatchEvent(new Event('input'));
   $('downloadBtn').click();
   const dlMsg = lastMsg('download');
   results.downloadMsgShape = Boolean(dlMsg && dlMsg.dir && Array.isArray(dlMsg.items) && dlMsg.items.length === 1 && dlMsg.items[0].id === item0.dataset.rowId);

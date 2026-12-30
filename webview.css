@@ -100,11 +100,8 @@ input.dir-input:disabled { opacity: 0.55; }
 .thumb-badge .tag { font-size: 9px; opacity: 0.85; margin-top: 2px; }
 
 .t-info { flex: 1; min-width: 0; }
-.input-box { position: relative; display: flex; align-items: center; margin-bottom: 7px; }
-input.link-input { width: 100%; height: 32px; padding: 4px 28px 4px 0; background: transparent; color: #e6edf3; border: none; border-bottom: 1px solid rgba(255,255,255,0.1); font-size: 12.5px; font-family: Consolas, "Microsoft YaHei", sans-serif; outline: none; box-sizing: border-box; border-radius: 0; }
-input.link-input:focus { border-bottom-color: #38bdf8; }
-input.link-input::placeholder { color: #6c7487; }
-input.link-input:disabled { opacity: 0.55; }
+.link-readonly { width: 100%; padding: 4px 0 6px; margin-bottom: 4px; color: #e6edf3; border-bottom: 1px solid rgba(255,255,255,0.07); font-size: 12.5px; font-family: Consolas, "Microsoft YaHei", sans-serif; line-height: 1.5; word-break: break-all; user-select: text; cursor: text; }
+.link-readonly.has-err { color: #f87171; border-bottom-color: rgba(248,113,113,0.5); }
 .clear-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; padding: 0; background: transparent; color: #7d8590; border: none; font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .clear-btn:hover { color: #e6edf3; }
 

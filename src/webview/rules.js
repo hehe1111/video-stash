@@ -44,7 +44,8 @@ export function computeLinksView(rows, opts) {
     let errorText = '';
     if (isDup) {
       errorText = '存在重复链接';
-    } else if (!isValidBiliUrl(val) && (blurredId === row.id || row.errorShown)) {
+    } else if (!isValidBiliUrl(val)) {
+      // 队列项为只读（只能从上方输入框添加），非法链接入队即标红提示，引导用户删除后重新添加
       errorText = '非法 B 站视频链接';
     }
 
