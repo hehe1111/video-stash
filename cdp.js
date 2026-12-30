@@ -65,11 +65,77 @@ function launchBrowser({ port = DEFAULT_PORT, profileDir, url = 'https://www.bil
   return exe;
 }
 
+/** 列出受控浏览器所有目标（标签页等） */
+async function listTargets(port = DEFAULT_PORT) {
+  const res = await fetch(`http://127.0.0.1:${port}/json/list`);
+  if (!res.ok) throw new Error(`查询标签失败: HTTP ${res.status}`);
+  return res.json();
+}
+
 /** 让已开调试端口的浏览器新开一个 B 站标签页 */
 async function openTabViaCdp(port = DEFAULT_PORT, url = 'https://www.bilibili.com/') {
   const res = await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' });
   if (!res.ok) throw new Error(`新开标签失败: HTTP ${res.status}`);
   return res.json();
+}
+
+/** 激活已有标签页，避免重复开新标签 */
+async function activateTabViaCdp(port = DEFAULT_PORT, targetId) {
+  const res = await fetch(`http://127.0.0.1:${port}/json/activate/${encodeURIComponent(targetId)}`, { method: 'PUT' });
+  return res.ok;
+}
+
+/** 复用已打开的 B 站标签页（激活并置顶），没有才新开；返回是否复用了已有标签 */
+async function openOrReuseBiliTab(port = DEFAULT_PORT, url = 'https://www.bilibili.com/') {
+  const targets = await listTargets(port);
+  const existing = targets.find(
+    (t) => t.type === 'page' && typeof t.url === 'string' && t.url.includes('bilibili.com') && !t.url.startsWith('devtools://')
+  );
+  if (existing) {
+    await activateTabViaCdp(port, existing.id);
+    try {
+      await sendCdpCommand(existing.webSocketDebuggerUrl, 'Page.bringToFront');
+    } catch {}
+    return { reused: true };
+  }
+  await openTabViaCdp(port, url);
+  return { reused: false };
+}
+
+/** 把 Cookie 字符串注入浏览器（CDP Storage.setCookies），并刷新 B 站标签使登录态生效 */
+async function injectCookiesToBrowser(port = DEFAULT_PORT, cookieString) {
+  const version = await getCdpVersion(port);
+  const cookies = [];
+  for (const part of cookieString.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const name = part.slice(0, idx).trim();
+    const value = part.slice(idx + 1).trim();
+    if (!name) continue;
+    cookies.push({
+      name,
+      value,
+      domain: '.bilibili.com',
+      path: '/',
+      secure: true,
+      httpOnly: name === 'SESSDATA',
+    });
+  }
+  if (cookies.length === 0) throw new Error('Cookie 字符串为空或格式不对');
+
+  await sendCdpCommand(version.webSocketDebuggerUrl, 'Storage.setCookies', { cookies });
+
+  // 刷新所有 B 站标签页让 Cookie 生效
+  const targets = await listTargets(port);
+  const biliPages = targets.filter((t) => t.type === 'page' && t.webSocketDebuggerUrl && t.url.includes('bilibili.com'));
+  await Promise.all(
+    biliPages.map(async (t) => {
+      try {
+        await sendCdpCommand(t.webSocketDebuggerUrl, 'Page.reload', { ignoreCache: true });
+      } catch {}
+    })
+  );
+  return cookies.length;
 }
 
 /** 发送一条 CDP 命令并等待响应 */
@@ -129,5 +195,7 @@ module.exports = {
   isCdpAlive,
   launchBrowser,
   openTabViaCdp,
+  openOrReuseBiliTab,
+  injectCookiesToBrowser,
   fetchBilibiliCookies,
 };

@@ -2,7 +2,7 @@
   "name": "lux-bilibili",
   "displayName": "Lux Bilibili Cookie",
   "description": "验证在 VS Code 中获取 B 站 Cookie，并传给 Lux 下载",
-  "version": "0.0.2",
+  "version": "0.7.0",
   "publisher": "local",
   "engines": {
     "vscode": "^1.85.0"
@@ -13,19 +13,19 @@
   "categories": [
     "Other"
   ],
-  "activationEvents": [
-    "onStartupFinished"
-  ],
   "main": "./extension.js",
   "contributes": {
     "commands": [
       {
         "command": "luxBilibili.open",
         "title": "Lux: 打开 B 站 Cookie 面板"
-      },
+      }
+    ],
+    "keybindings": [
       {
-        "command": "luxBilibili.openBilibili",
-        "title": "Lux: 用系统浏览器打开 B 站"
+        "command": "luxBilibili.open",
+        "key": "ctrl+alt+l",
+        "mac": "cmd+alt+l"
       }
     ],
     "viewsContainers": {
@@ -41,7 +41,7 @@
       "lux-bilibili-activity": [
         {
           "id": "luxBilibili.launcher",
-          "name": "打开面板",
+          "name": "B 站 Cookie",
           "type": "webview"
         }
       ]
@@ -58,6 +58,11 @@
           "type": "number",
           "default": 9222,
           "description": "受控 Chrome 的 CDP 远程调试端口"
+        },
+        "luxBilibili.luxPath": {
+          "type": "string",
+          "default": "",
+          "description": "Lux 可执行文件路径（留空自动探测 C:\\Users\\cdm\\go\\bin\\lux.exe 或 PATH 中的 lux）"
         }
       }
     }
