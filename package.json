@@ -2,7 +2,7 @@
   "name": "lux-bilibili",
   "displayName": "Lux Bilibili Cookie",
   "description": "验证在 VS Code 中获取 B 站 Cookie，并传给 Lux 下载",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "publisher": "local",
   "type": "module",
   "engines": {
@@ -63,7 +63,7 @@
         "luxBilibili.luxPath": {
           "type": "string",
           "default": "",
-          "description": "Lux 可执行文件路径（留空自动探测 C:\\Users\\cdm\\go\\bin\\lux.exe 或 PATH 中的 lux）"
+          "description": "Lux 可执行文件路径（留空自动按 luxPath 配置、GOPATH、~/go/bin、系统 PATH 顺序探测）"
         }
       }
     }

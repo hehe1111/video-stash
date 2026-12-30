@@ -20,14 +20,24 @@ function getGoCandidates() {
   ].filter(Boolean);
 }
 
+/** Lux 候选路径（跨机器通用，无用户名硬编码）：配置 > GOPATH 各路径 > 默认 ~/go/bin > PATH */
 function getLuxCandidates() {
   const configuredLux = vscode.workspace.getConfiguration('luxBilibili').get('luxPath', '');
-  return [
+  const luxExeName = process.platform === 'win32' ? 'lux.exe' : 'lux';
+  const gopathEntries = (process.env.GOPATH || '')
+    .split(path.delimiter)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const candidates = [
     configuredLux,
-    path.join(os.homedir(), 'go', 'bin', 'lux.exe'),
-    process.env.GOPATH ? path.join(process.env.GOPATH.split(path.delimiter)[0], 'bin', 'lux.exe') : null,
-    'lux',
+    ...gopathEntries.map((dir) => path.join(dir, 'bin', luxExeName)),
+    path.join(os.homedir(), 'go', 'bin', luxExeName),
+    'lux', // 交给系统 PATH 查找
   ].filter(Boolean);
+
+  // 去重（例如 GOPATH 与默认 ~/go 相同时不重复检测）
+  return [...new Set(candidates)];
 }
 
 function formatGoVersion(output) {
@@ -106,10 +116,12 @@ export async function checkLocalEnvAsync() {
 }
 
 export function getLuxBin() {
+  // 优先使用已通过 --version 验证过的检测结果
   if (cachedEnv.luxBin) return cachedEnv.luxBin;
-  const configured = vscode.workspace.getConfiguration('luxBilibili').get('luxPath', '');
-  if (configured) return configured;
-  const defaultBin = 'C:\\Users\\cdm\\go\\bin\\lux.exe';
-  if (fs.existsSync(defaultBin)) return defaultBin;
+  // 其次找候选列表中第一个本地存在的可执行文件
+  for (const bin of getLuxCandidates()) {
+    if (bin !== 'lux' && fs.existsSync(bin)) return bin;
+  }
+  // 最后兜底交给系统 PATH
   return 'lux';
 }
