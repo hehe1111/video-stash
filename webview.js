@@ -143,14 +143,19 @@ const vscode = acquireVsCodeApi();
       $('recheckLabel').textContent = '检测中…';
       $('recheckEnvBtn').disabled = true;
     } else if (msg.type === 'dirChoosing') {
+      isChoosingDir = true;
+      applyLockState();
       $('dirSpin').style.display = 'inline-block';
       $('chooseDirLabel').textContent = '正在打开…';
-      $('chooseDir').disabled = true;
     } else if (msg.type === 'dirChooseDone') {
+      isChoosingDir = false;
+      applyLockState();
       $('dirSpin').style.display = 'none';
       $('chooseDirLabel').textContent = '选择保存目录';
-      $('chooseDir').disabled = false;
       if (msg.message) postCdpStatusLocal(msg.message, Boolean(msg.ok));
+    } else if (msg.type === 'downloadBusyState') {
+      isTaskBusy = Boolean(msg.busy);
+      applyLockState();
     } else if (msg.type === 'envStatus') {
       const env = msg.env || {};
       $('recheckSpin').style.display = 'none';
@@ -180,7 +185,19 @@ const vscode = acquireVsCodeApi();
 
   // ---------- 视频下载表单逻辑 ----------
   let isDownloading = false;
+  let isTaskBusy = false;
+  let isChoosingDir = false;
   let envOk = Boolean(window.__INIT_STATE__ && window.__INIT_STATE__.envOk);
+
+  // 下载进行中（含批量与单条重试）：锁定选目录按钮、目录输入框、增加链接按钮、删除按钮
+  function applyLockState() {
+    const locked = isDownloading || isTaskBusy;
+    $('chooseDir').disabled = locked || isChoosingDir;
+    $('dirPathInput').disabled = locked;
+    $('addLinkBtn').disabled = locked;
+    document.querySelectorAll('.del-btn').forEach((b) => { b.disabled = locked; });
+    refreshDownloadState();
+  }
 
   $('recheckEnvBtn').addEventListener('click', () => {
     envOk = false;
@@ -251,7 +268,7 @@ const vscode = acquireVsCodeApi();
     }
 
     const inputs = items.map((it) => it.querySelector('.link-input'));
-    const canDownload = envOk && !isDownloading && inputs.length > 0 && !hasDuplicate && inputs.every((inp) => isValidBiliUrl(inp.value));
+    const canDownload = envOk && !isDownloading && !isTaskBusy && inputs.length > 0 && !hasDuplicate && inputs.every((inp) => isValidBiliUrl(inp.value));
     $('downloadBtn').disabled = !canDownload;
   }
 
@@ -329,7 +346,7 @@ const vscode = acquireVsCodeApi();
     });
 
     $('linksContainer').appendChild(item);
-    validateAllItems(null);
+    applyLockState();
     input.focus();
   }
 
@@ -376,17 +393,19 @@ const vscode = acquireVsCodeApi();
   }
 
   $('chooseDir').addEventListener('click', () => {
-    // 立即给出点击反馈，并展示 loading
+    if (isDownloading || isTaskBusy) return;
+    isChoosingDir = true;
+    applyLockState();
     $('dirSpin').style.display = 'inline-block';
     $('chooseDirLabel').textContent = '正在打开…';
-    $('chooseDir').disabled = true;
     postCdpStatusLocal('已点击选择目录，正在请求打开系统目录窗口…（若未看到弹窗，请按 Alt+Tab 查看是否被其他窗口遮挡）', false);
     vscode.postMessage({ type: 'chooseDir', currentDir: $('dirPathInput').value.trim() });
-    // 兜底：15 秒后无论是否收到回调都恢复按钮，防止永久卡死
+    // 兜底：15 秒后恢复选择状态（仍尊重下载中的锁定状态）
     setTimeout(() => {
+      isChoosingDir = false;
       $('dirSpin').style.display = 'none';
       $('chooseDirLabel').textContent = '选择保存目录';
-      $('chooseDir').disabled = false;
+      applyLockState();
     }, 15000);
   });
 

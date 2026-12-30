@@ -508,6 +508,12 @@ async function createPanel(context) {
   };
 
   const runningIds = new Set();
+  let isBatchRunning = false;
+
+  const pushBusyState = () => {
+    const busy = isBatchRunning || runningIds.size > 0;
+    panel?.webview.postMessage({ type: 'downloadBusyState', busy });
+  };
 
   const postItemStatus = (id, status, percent) => {
     panel?.webview.postMessage({ type: 'itemStatus', id, status, percent });
@@ -615,6 +621,7 @@ async function createPanel(context) {
   const runSingleLux = async (id, url, dir, cookie, label = '') => {
     if (runningIds.has(id)) return Promise.resolve(false);
     runningIds.add(id);
+    pushBusyState();
 
     const luxBin = cachedEnv.luxBin || resolveLuxBin();
     fs.mkdirSync(dir, { recursive: true });
@@ -711,6 +718,7 @@ async function createPanel(context) {
         if (settled) return;
         settled = true;
         runningIds.delete(id);
+        pushBusyState();
         postItemStatus(id, ok ? 'done' : 'error', ok ? 100 : undefined);
         appendNote(msg);
         resolveTask(ok);
@@ -825,17 +833,24 @@ async function createPanel(context) {
           postCdpStatus(`开始下载 ${items.length} 个视频，输出目录：${dir}`, true);
           logLines = [];
           pendingLine = '';
+          isBatchRunning = true;
+          pushBusyState();
           panel?.webview.postMessage({ type: 'downloadStart', totalCount: items.length });
 
           let okCount = 0;
           let failCount = 0;
-          for (let i = 0; i < items.length; i++) {
-            const it = items[i];
-            const label = `第 ${i + 1}/${items.length} 个`;
-            const ok = await runSingleLux(it.id, String(it.url).trim(), dir, cookie, label);
-            if (ok) okCount++; else failCount++;
+          try {
+            for (let i = 0; i < items.length; i++) {
+              const it = items[i];
+              const label = `第 ${i + 1}/${items.length} 个`;
+              const ok = await runSingleLux(it.id, String(it.url).trim(), dir, cookie, label);
+              if (ok) okCount++; else failCount++;
+            }
+          } finally {
+            isBatchRunning = false;
+            pushBusyState();
+            panel?.webview.postMessage({ type: 'downloadEnd', successCount: okCount, failCount });
           }
-          panel?.webview.postMessage({ type: 'downloadEnd', successCount: okCount, failCount });
           break;
         }
         case 'retryOne': {
