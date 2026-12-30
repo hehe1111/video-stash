@@ -47,8 +47,9 @@ let fontScale = FONT_SCALES.includes(INIT.fontScale) && INIT.fontScale >= 1.0 ? 
 
 function applyFontScale(persist) {
   document.body.style.zoom = String(fontScale);
-  // zoom 缩放后 100vh 会按倍数放大，按 1/scale 补偿确保队列列表仍在视口内滚动
-  document.body.style.height = (100 / fontScale) + 'vh';
+  // 用 minHeight 而非固定 height 补偿缩放：空间充足时铺满一屏由队列内部滚动；窗口过矮时允许外层滚动不截断左列
+  document.body.style.height = 'auto';
+  document.body.style.minHeight = (100 / fontScale) + 'vh';
   $('fontMinusBtn').disabled = fontScale <= FONT_SCALES[0];
   $('fontPlusBtn').disabled = fontScale >= FONT_SCALES[FONT_SCALES.length - 1];
   if (persist) send({ type: 'saveFontScale', scale: fontScale });

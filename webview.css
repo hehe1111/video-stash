@@ -1,6 +1,7 @@
 * { box-sizing: border-box; }
-html, body { margin: 0; background: #0b0e14; color: #e6edf3; }
-body { font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; padding: 18px 22px; font-size: 14.5px; height: 100vh; overflow: hidden; display: flex; flex-direction: column; position: relative; box-sizing: border-box; }
+html { background: #0b0e14; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #2f3a4d transparent; }
+html, body { margin: 0; }
+body { background: #0b0e14; color: #e6edf3; font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; padding: 18px 22px; font-size: 14.5px; min-height: calc(100vh - 36px); height: auto; display: flex; flex-direction: column; position: relative; box-sizing: border-box; }
 button { font-family: inherit; }
 
 /* 顶部精简品牌栏（固定不随队列滚动） */
@@ -19,11 +20,11 @@ button { font-family: inherit; }
 .font-btn-large { font-size: 15px; }
 
 /* 两列布局：左列独立纵向堆叠（间距固定不变），右列占满剩余高度 */
-.layout-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 360px 1fr; column-gap: 18px; align-items: stretch; }
-.left-stack { display: flex; flex-direction: column; gap: 14px; min-height: 0; align-self: start; }
+.layout-grid { flex: 1 0 auto; min-height: 0; display: grid; grid-template-columns: 360px 1fr; column-gap: 18px; align-items: stretch; }
+.left-stack { display: flex; flex-direction: column; gap: 14px; align-self: start; }
 .card { background: linear-gradient(180deg, rgba(23,30,44,0.92), rgba(18,23,34,0.96)); border: 1px solid rgba(255,255,255,0.075); border-radius: 14px; padding: 15px 16px; }
 .card h3 { font-weight: 600; color: #adbac7; letter-spacing: 0.8px; font-size: 13px; margin: 0 0 12px; display: flex; align-items: center; justify-content: space-between; }
-.queue-card { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.queue-card { display: flex; flex-direction: column; min-height: 360px; max-height: calc(100vh - 86px); }
 
 /* 按钮通用 */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 11px; border-radius: 9px; font-size: 14px; font-weight: 500; cursor: pointer; border: 1px solid rgba(255,255,255,0.09); background: rgba(255,255,255,0.04); color: #cdd5df; transition: background .15s, opacity .15s; }
