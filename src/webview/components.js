@@ -93,7 +93,7 @@ function createRowComponent(id, seqNum, handlers) {
     title: '终止该链接的下载',
     disabled: true,
     onClick: () => {
-      if (rowState.taskStatus !== 'running' || cancelPending) return;
+      if ((rowState.taskStatus !== 'running' && rowState.taskStatus !== 'queued') || cancelPending) return;
       cancelPending = true;
       cancelBtn.disabled = true;
       handlers.onCancel(id);
@@ -109,16 +109,20 @@ function createRowComponent(id, seqNum, handlers) {
   ]);
 
   function renderStatusCol(taskStatus) {
-    cancelBtn.disabled = taskStatus !== 'running' || cancelPending;
+    cancelBtn.disabled = taskStatus !== 'running' && taskStatus !== 'queued' || cancelPending;
     if (renderedStatus === taskStatus) return;
     renderedStatus = taskStatus;
     statusCol.dataset.status = taskStatus || '';
     root.classList.toggle('running', taskStatus === 'running');
+    root.classList.toggle('queued', taskStatus === 'queued');
 
-    if (taskStatus !== 'running') cancelPending = false;
-    cancelBtn.disabled = taskStatus !== 'running' || cancelPending;
+    if (taskStatus !== 'running' && taskStatus !== 'queued') cancelPending = false;
+    cancelBtn.disabled = (taskStatus !== 'running' && taskStatus !== 'queued') || cancelPending;
 
     switch (taskStatus) {
+      case 'queued':
+        statusCol.replaceChildren(iconSvg('clock'));
+        break;
       case 'running':
         statusCol.replaceChildren(spinner({ title: '下载中', style: { marginRight: '0', width: '16px', height: '16px', borderWidth: '2.5px' } }));
         break;
@@ -140,14 +144,24 @@ function createRowComponent(id, seqNum, handlers) {
 
   function renderMetaAndProgress() {
     const st = rowState.taskStatus;
+    pctEl.className = 'task-pct' + (st === 'queued' ? ' is-queued' : '');
+
+    if (st === 'queued') {
+      fillEl.style.width = '0%';
+      pctEl.textContent = '排队中';
+      tagBadge.textContent = '等待';
+      metaEl.replaceChildren(h('span', { text: '排队中 · 等待前面的任务下载完成（串行队列）' }));
+      return;
+    }
+
     fillEl.style.width = typeof rowState.percent === 'number' ? Math.min(100, Math.max(0, rowState.percent)) + '%' : '0%';
     pctEl.textContent = typeof rowState.percent === 'number' && st === 'running'
       ? (Math.round(rowState.percent * 10) / 10) + '%'
       : '';
 
-    tagBadge.textContent = rowState.formatText ? '1080P' : 'BV';
+    tagBadge.textContent = rowState.formatText && st === 'running' ? '1080P' : 'BV';
     metaEl.replaceChildren();
-    if (rowState.videoTitle) {
+    if (rowState.videoTitle && st === 'running') {
       const t = h('span', { style: { color: '#adbac7', fontWeight: 500 }, text: rowState.videoTitle });
       metaEl.appendChild(t);
     } else if (st === 'running' && rowState.formatText) {

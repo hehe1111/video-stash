@@ -243,6 +243,16 @@ const PAGE_TEST_SCRIPT = `(async function() {
   window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'running', percent: 73.26, sizeText: '50 / 100 MiB', speedText: '2 MiB/s', videoTitle: '测试标题' });
   results.progressUpdateOk = item0.querySelector('.task-pct').textContent === '73.3%' && item0.querySelector('.task-fill').style.width === '73.26%' && item0.querySelector('.task-meta').textContent.includes('测试标题') && item0.querySelector('.task-meta').textContent.includes('2 MiB/s');
 
+  // 排队中状态：显示「排队中」文本、不显示下载 spinner，且终止按钮可点击取消
+  window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'queued' });
+  results.queuedShowsTextNotSpinner = item0.querySelector('.task-pct').textContent === '排队中' && item0.querySelector('.status-col .spinner') === null && item0.classList.contains('queued');
+  clearSent();
+  item0.querySelector('.cancel-btn').click();
+  results.queuedCancelMsgSent = Boolean(lastMsg('cancelDownload') && lastMsg('cancelDownload').id === rowId);
+  window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'cancelled' });
+  results.queuedCancelToCancelledOk = item0.querySelector('.task-pct').textContent !== '排队中' && Boolean(item0.querySelector('.retry-btn'));
+  window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'running', percent: 73.26 });
+
   // 下载中终止按钮可用，点击发 cancelDownload
   const cancelBtn = item0.querySelector('.cancel-btn');
   clearSent();

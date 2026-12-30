@@ -184,8 +184,8 @@ export class LuxRunner {
     const task = { id: String(id), cancelled: false, started: false, activeChild: null };
     this.activeTasks.add(task);
     this.pushBusyState();
-    // 排队中先给出 loading 反馈（取消时会立即被 cancelled 状态覆盖）
-    this.postItemStatus(task.id, 'running', 0);
+    // 排队中先给 queued 状态（显示排队中而非下载 loading），真正轮到执行时 runSingle 才推 running
+    this.postItemStatus(task.id, 'queued');
 
     const runWhenTurn = async () => {
       try {

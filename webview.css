@@ -91,6 +91,8 @@ input.dir-input:disabled { opacity: 0.55; }
 #linksContainer { display: flex; flex-direction: column; gap: 11px; }
 .link-item { background: rgba(11,14,20,0.55); border: 1px solid rgba(255,255,255,0.065); border-radius: 11px; padding: 12px 14px; transition: border-color .2s, background .2s; }
 .link-item.running { border-color: rgba(56,189,248,0.3); background: linear-gradient(90deg, rgba(56,189,248,0.05), rgba(11,14,20,0.55) 45%); }
+.link-item.queued { opacity: 0.82; border-style: dashed; border-color: rgba(245,158,11,0.22); }
+.task-pct.is-queued { font-size: 11.5px; font-weight: 500; color: #f59e0b; font-family: "Segoe UI", "Microsoft YaHei", sans-serif; min-width: 42px; }
 .link-row { display: flex; align-items: center; gap: 13px; }
 
 .thumb-badge { width: 68px; height: 50px; border-radius: 8px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: rgba(255,255,255,0.9); position: relative; overflow: hidden; font-family: Consolas, monospace; }

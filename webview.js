@@ -269,8 +269,10 @@ const messageHandlers = {
     setState({ isDownloading: true });
   },
   downloadFormat(msg) {
-    // 把解析出的格式显示到正在下载中的行卡片上（全部行共享格式信息）
-    linkList.getRowIds().forEach((id) => linkList.updateTaskInfo(id, { formatText: msg.formatText || '' }));
+    // 只把解析出的格式显示到当前正在下载（running）的行卡片上，不串到排队中的卡片
+    linkList.getRowsData().filter((r) => r.taskStatus === 'running').forEach((r) => {
+      linkList.updateTaskInfo(r.id, { formatText: msg.formatText || '' });
+    });
     render();
   },
   downloadUpdate() {

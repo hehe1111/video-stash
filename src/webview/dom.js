@@ -98,6 +98,13 @@ const ICON_SPECS = {
     svg: { width: 14, height: 14, viewBox: '0 0 16 16', fill: '#999', title: '已终止' },
     shapes: [{ tag: 'rect', attrs: { x: 3.5, y: 3.5, width: 9, height: 9, rx: 1 } }],
   },
+  clock: {
+    svg: { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: '#f59e0b', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', title: '排队中' },
+    shapes: [
+      { tag: 'circle', attrs: { cx: 12, cy: 12, r: 9 } },
+      { tag: 'path', attrs: { d: 'M12 7v5l3 2' } },
+    ],
+  },
 };
 
 export function iconSvg(name) {

@@ -70,11 +70,11 @@ export function formatSummaryText(summary) {
 }
 
 export function formatVerifyLine(info) {
-  if (!info || !info.tested) return { text: '验证状态：⭕ 尚未测试', tone: '' };
+  if (!info || !info.tested) return { text: '验证状态：尚未测试', tone: '' };
   if (info.ok) {
-    return { text: '验证状态：✅ 已测过（登录有效' + (info.uname ? '：' + info.uname : '') + '）', tone: 'ok' };
+    return { text: '已登录 · 验证有效', tone: 'ok' };
   }
-  return { text: '验证状态：⚠️ 已测过（验证未通过）', tone: 'err' };
+  return { text: '验证状态：未通过或已过期', tone: 'err' };
 }
 
 export function formatEnvGoLine(env) {
