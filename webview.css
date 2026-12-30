@@ -12,11 +12,11 @@ button { font-family: inherit; }
 .top-right { display: flex; align-items: center; gap: 12px; }
 .ver-tag { font-family: Consolas, monospace; font-size: 11px; color: #5c6675; }
 .font-ctrl { display: flex; align-items: center; gap: 5px; }
-.font-btn { display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.04); color: #adbac7; font-family: "Segoe UI", sans-serif; font-weight: 700; cursor: pointer; padding: 0; }
+.font-btn { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.04); color: #adbac7; font-family: "Segoe UI", sans-serif; font-weight: 700; cursor: pointer; padding: 0; }
 .font-btn:hover { background: rgba(56,189,248,0.12); color: #38bdf8; border-color: rgba(56,189,248,0.35); }
 .font-btn:disabled { opacity: 0.3; cursor: not-allowed; }
-.font-btn-small { width: 25px; height: 25px; font-size: 11px; }
-.font-btn-large { width: 28px; height: 28px; font-size: 15px; }
+.font-btn-small { font-size: 11px; }
+.font-btn-large { font-size: 15px; }
 
 /* 两列布局：左列独立纵向堆叠（间距固定不变），右列占满剩余高度 */
 .layout-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 360px 1fr; column-gap: 18px; align-items: stretch; }
