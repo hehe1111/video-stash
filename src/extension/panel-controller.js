@@ -77,6 +77,7 @@ export class PanelController {
       vscode.ViewColumn.One,
       { enableScripts: true, retainContextWhenHidden: true }
     );
+    this.panel.iconPath = vscode.Uri.joinPath(this.context.extensionUri, 'icon-color.svg');
 
     this.panel.onDidDispose(() => {
       this.cdpLogin.stopPolling();
