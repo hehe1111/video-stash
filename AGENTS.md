@@ -32,4 +32,4 @@
 - 安装本机验证：升 `package.json` 的 `version` → `npx --yes @vscode/vsce package --allow-missing-repository` → `code --install-extension <vsix>` → 提醒用户 **`Reload Window`**（VS Code 不重载会继续跑内存里的旧扩展代码）。
 - 保持项目目录下只保留最新版本的 `.vsix` 包（旧版清理掉）。
 - 不要把 Cookie、token 提交进仓库（`.gitignore` 已拦截常见模式）。
-- 历史踩坑复盘见 `docs/LESSONS.md`。
+- 历史踩坑复盘见 `docs/LESSONS.md`；下载失败与 YouTube / yt-dlp / 代理排查 FAQ 见 `docs/FAQ.md`（遇到用户报下载失败先看 FAQ 第 4 节排障 SOP）。

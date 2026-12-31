@@ -101,3 +101,9 @@
 - 每次改代码后必须 git commit，提交前跑 `node --check` 与全部测试。只改文档不升版本；代码改动升 `version` 打包后清理旧 `.vsix` 只留最新。
 - 测试截图异常先核对模拟输入本身是否合法（如 BV 号多拼一位触发标红属正常）。
 - 清理残留测试 Chrome 只匹配测试专用 profile（如 `Temp\lux-`）绝不误杀用户受控 Chrome；PowerShell 匹配含反斜杠路径用 `.Contains(...)` 不用正则，避免转义报错。
+
+## 15. YouTube / 外部 CLI 集成排障要点（详见 `docs/FAQ.md`）
+
+- **命令行下载器不读 Windows 系统代理**：浏览器能打开 YouTube 不代表 yt-dlp 走了代理（系统代理 vs TUN 全局接管要分清）；直连极易触发 `Sign in to confirm you're not a bot` 风控。留空代理时插件自动读取系统代理端口传给 `--proxy`，且探测与下载都要传。
+- **新版 yt-dlp 签名解签依赖外部运行时与脚本版本**：2026+ 默认只开 deno，纯 Node 环境要显式 `--js-runtimes node`；本机缓存 EJS 脚本版本低于 yt-dlp 要求时需 `--remote-components ejs:github` 拉取匹配版本；`-J` 探测也必须带 `-f bestvideo+bestaudio/best`（默认 `b` 对纯分离流视频直接报格式不可用）。
+- **参数语义别跨工具照搬**：`lux -c` 是 Cookie，而 `yt-dlp -c` 是 `--continue`；yt-dlp 的 Cookie 需转 Netscape `cookies.txt` 临时文件用 `--cookies` 传入并用完即删。失败时把真实原因摘要回传前端卡片（`errorText`），别只给一句「下载失败」。
