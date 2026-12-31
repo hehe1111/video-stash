@@ -77,6 +77,7 @@ const PAGE_TEST_SCRIPT = `(async function() {
   const $ = (id) => document.getElementById(id);
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const lastMsg = (type) => [...window.__sent].reverse().find((m) => m.type === type);
+  const itemOrIconHasSpinner = () => $('cookieStateIcon').querySelector('.spinner') !== null;
   const clearSent = () => { window.__sent.length = 0; };
 
   // 0. 初始加载与默认状态
@@ -100,6 +101,11 @@ const PAGE_TEST_SCRIPT = `(async function() {
     clearSent();
     $(id).click();
     btnResults[id] = lastMsg(type) != null;
+    if (id === 'fetchNow') {
+      // 立即抓 Cookie 点击后应立即进入 loading 且期间发送请求
+      results.fetchNowShowsLoadingImmediately = $('stSaved').textContent.includes('正在抓取') && Boolean(itemOrIconHasSpinner());
+    }
+    if (id === 'fetchNow') window.__sendFromExt({ type: 'fetchCookieDone' }); // 模拟后端完成回执，复位 loading 以便后续测试
   }
   results.simpleButtonMessages = btnResults;
 
@@ -108,7 +114,10 @@ const PAGE_TEST_SCRIPT = `(async function() {
   results.cookieGateDisabledWhenNotSaved = $('cookieGate').disabled === true;
   results.stSavedTextNotSaved = $('stSaved').textContent;
 
+  // 模拟抓取成功回执后的恢复状态
   window.__sendFromExt({ type: 'summary', summary: { saved: true, length: 2312 }, verify: { tested: true, ok: true, uname: '测试用户' } });
+  window.__sendFromExt({ type: 'fetchCookieDone' });
+  results.fetchDoneRestoresConnectedText = $('stSaved').textContent === 'Cookie 已连接' && itemOrIconHasSpinner() === false;
   results.cookieGateEnabledWhenSaved = $('cookieGate').disabled === false;
   results.stVerifyTextOk = $('stVerify').textContent;
   results.statusPreHasJson = $('status').textContent.includes('"length": 2312');

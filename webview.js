@@ -4,6 +4,7 @@
  */
 import * as rules from './src/webview/rules.js';
 import { createStatusLine, createLinkList } from './src/webview/components.js';
+import { spinner } from './src/webview/dom.js';
 
 const vscode = acquireVsCodeApi();
 const $ = (id) => document.getElementById(id);
@@ -13,6 +14,7 @@ const INIT = window.__INIT_STATE__ || {};
 // ---------- 组件实例 ----------
 const goLine = createStatusLine($('stGo'));
 const luxLine = createStatusLine($('stLux'));
+const cookieSpinNode = spinner({ style: { marginRight: '0', width: '16px', height: '16px', borderWidth: '2.5px', borderColor: '#34d399', borderRightColor: 'transparent' } });
 
 // ---------- 单一视图状态树 ----------
 const initSummary = INIT.summary || { saved: false };
@@ -33,6 +35,7 @@ const state = {
   isChoosingDir: false,
   isDownloading: false,
   isTaskBusy: false,
+  cookieFetching: false,
 };
 
 let pasteTimer = null;
@@ -114,13 +117,30 @@ function render() {
   $('dirSpin').style.display = state.isChoosingDir ? 'inline-block' : 'none';
   if ($('dirPathInput').value !== state.dir) $('dirPathInput').value = state.dir;
 
-  // Cookie 连接状态展示（只显示是否连接与是否登录验证，不露昵称/ID）
-  $('stSaved').textContent = state.cookieLine.text;
-  $('stSaved').className = state.cookieLine.tone;
-  $('cookieBadge').textContent = state.cookieSaved ? '● CONNECTED' : '○ OFFLINE';
-  $('cookieBadge').style.color = state.cookieSaved ? '#34d399' : '#7d8590';
-  $('cookieStateBox').classList.toggle('not-connected', !state.cookieSaved);
-  $('cookieStateIcon').textContent = state.cookieSaved ? '✓' : '○';
+  // Cookie 连接状态展示（抓取中显示 loading，完成后恢复已连接/已登录验证文案）
+  if (state.cookieFetching) {
+    $('stSaved').textContent = '正在抓取 Cookie…';
+    $('stSaved').className = '';
+    $('stVerify').textContent = '清除旧 Cookie 并重新获取验证中';
+    $('stVerify').className = 'cookie-sub';
+    $('cookieBadge').textContent = '● LOADING';
+    $('cookieBadge').style.color = '#38bdf8';
+    $('cookieStateBox').classList.remove('not-connected');
+    if ($('cookieStateIcon').dataset.mode !== 'loading') {
+      $('cookieStateIcon').dataset.mode = 'loading';
+      $('cookieStateIcon').replaceChildren(cookieSpinNode);
+    }
+  } else {
+    $('stSaved').textContent = state.cookieLine.text;
+    $('stSaved').className = state.cookieLine.tone;
+    $('cookieBadge').textContent = state.cookieSaved ? '● CONNECTED' : '○ OFFLINE';
+    $('cookieBadge').style.color = state.cookieSaved ? '#34d399' : '#7d8590';
+    $('cookieStateBox').classList.toggle('not-connected', !state.cookieSaved);
+    if ($('cookieStateIcon').dataset.mode !== 'icon') {
+      $('cookieStateIcon').dataset.mode = 'icon';
+    }
+    $('cookieStateIcon').textContent = state.cookieSaved ? '✓' : '○';
+  }
   $('stVerify').textContent = state.verifyLine.text;
   $('stVerify').className = state.verifyLine.tone;
 
@@ -167,7 +187,11 @@ function postCdpStatusLocal(text, ok) {
 // ---------- 声明式按钮命令绑定表 ----------
 const COMMAND_BINDINGS = [
   ['launchCdp', 'click', () => send({ type: 'launchCdp' })],
-  ['fetchNow', 'click', () => send({ type: 'fetchNow' })],
+  ['fetchNow', 'click', () => {
+    if (state.cookieFetching) return;
+    setState({ cookieFetching: true, cookieSaved: false });
+    send({ type: 'fetchNow' });
+  }],
   ['importFile', 'click', () => send({ type: 'importCookieFile' })],
   ['stopPoll', 'click', () => send({ type: 'stopPoll' })],
   ['verifySaved', 'click', () => send({ type: 'verifySaved' })],
@@ -314,6 +338,9 @@ const messageHandlers = {
   },
   cdpStatus(msg) {
     setState({ cdpStatus: { text: 'CDP 状态：' + msg.text, tone: msg.ok ? 'ok' : '' } });
+  },
+  fetchCookieDone() {
+    setState({ cookieFetching: false });
   },
   dirSelected(msg) {
     setState({ dir: msg.dir });

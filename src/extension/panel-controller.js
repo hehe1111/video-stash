@@ -141,7 +141,15 @@ export class PanelController {
         await this.cdpLogin.openOrReuseAndEnsureLogin();
       },
       fetchNow: async () => {
-        await this.cdpLogin.grabOnce(false);
+        // 先清除本地已存 Cookie 再重新抓取，完成后统一回执通知前端关闭 loading
+        await this.cookieStore.clear();
+        this.verifyState = { tested: false };
+        await this.pushSummary();
+        try {
+          await this.cdpLogin.grabOnce(false);
+        } finally {
+          this.post({ type: 'fetchCookieDone' });
+        }
       },
       stopPoll: async () => {
         this.cdpLogin.stopPolling();
