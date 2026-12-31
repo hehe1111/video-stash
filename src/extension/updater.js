@@ -22,6 +22,77 @@ export function buildLuxInstallArgs() {
   return ['install', `${LUX_MODULE}@master`];
 }
 
+// 运行时安装/升级统一走 winget 官方包：不区分用户原安装来源，一个包 ID 对应一套命令
+export const RUNTIME_PACKAGES = {
+  go: { id: 'GoLang.Go', label: 'Go', downloadUrl: 'https://go.dev/dl/' },
+  python: { id: 'Python.Python.3.13', label: 'Python 3.13', downloadUrl: 'https://www.python.org/downloads/' },
+};
+
+export function getWingetCommand() {
+  const localAppData = process.env.LOCALAPPDATA || '';
+  const candidate = localAppData ? path.join(localAppData, 'Microsoft', 'WindowsApps', 'winget.exe') : '';
+  return candidate && fs.existsSync(candidate) ? candidate : 'winget';
+}
+
+export function buildWingetInstallArgs(pkgId, proxy = '') {
+  const args = [
+    'install', '--id', pkgId, '-e', '--source', 'winget',
+    '--accept-package-agreements', '--accept-source-agreements',
+    '--disable-interactivity', '--silent',
+  ];
+  if (proxy) args.push('--proxy', proxy);
+  return args;
+}
+
+/** winget 退出码判断：0 成功；0x8A15002B 表示已是最新无需更新，同样视为达成目标 */
+export function isWingetSuccessOrAlready(code, output = '') {
+  if (code === 0 || (code >>> 0) === 0x8a15002b) return true;
+  return /No available upgrade found|No newer package versions are available|already installed|已安装与输入条件匹配的现有程序包|找不到可用的升级/i.test(String(output));
+}
+
+/** winget 输出很多进度条字符（\r 刷新），只保留有阅读价值的阶段行用于卡片状态展示 */
+export function isMeaningfulStepLine(line) {
+  const s = String(line || '').trim();
+  if (!s || /[█▒░]{3,}/.test(s)) return false;
+  if (/^\d+(\.\d+)?\s*%/.test(s)) return false;
+  return /winget|下载|安装|升级|验证|哈希|找到|正在|Downloading|Installing|Verifying|Found|Successfully|已完成|已成功/i.test(s);
+}
+
+/** winget 安装完新软件后，从注册表 Machine+User 重新拼装当前扩展进程的 PATH（无需重启 VS Code 即可被环境检测找到） */
+export function refreshProcessPathFromRegistry() {
+  if (process.platform !== 'win32') return;
+  const out = execText('powershell', [
+    '-NoProfile', '-Command',
+    '[Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")',
+  ], 15000);
+  const p = String(out || '').trim();
+  if (p) process.env.PATH = p;
+}
+
+/** Go / Python 统一安装+升级流程（同一 winget 流程，按未装或已装自动安装或请求升级） */
+export async function installOrUpgradeRuntimeFlow({ runtime, proxy = '', onStage }) {
+  const pkg = RUNTIME_PACKAGES[runtime];
+  if (!pkg) throw new Error('未知的运行时类型：' + runtime);
+  if (process.platform !== 'win32') {
+    throw new Error(`当前系统未启用自动安装（为避免不同发行版权限分支，请前往官网安装/升级 ${pkg.label}：${pkg.downloadUrl}）`);
+  }
+
+  const winget = getWingetCommand();
+  onStage && onStage(`正在通过 winget 安装/升级 ${pkg.label}（如出现 UAC 授权框请允许）…`);
+  const r = await runCommandCapture(winget, buildWingetInstallArgs(pkg.id, proxy), {
+    timeoutMs: 600000,
+    onLine: (l) => {
+      if (isMeaningfulStepLine(l) && onStage) onStage(`winget：${l.replace(/^.*?(\(winget|msstore\)|：|:)\s*/i, '').slice(0, 80)}`);
+    },
+  });
+
+  refreshProcessPathFromRegistry();
+  if (!isWingetSuccessOrAlready(r.code, r.stdout + '\n' + r.stderr)) {
+    throw new Error(`${pkg.label} winget 安装/升级未完成（code=${r.code}）：${(r.tail || '无详细输出').slice(0, 200)}。也可手动前往 ${pkg.downloadUrl} 安装`);
+  }
+  return { ok: true, label: pkg.label };
+}
+
 /** go install 源码编译出的 lux --version 恒为 v0.0.0，用 go version -m 读模块版本 */
 export function parseLuxModuleVersionFromGoM(output) {
   const m = String(output || '').match(/\bmod\s+github\.com\/iawia002\/lux\s+(\S+)/);

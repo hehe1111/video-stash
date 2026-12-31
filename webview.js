@@ -344,14 +344,26 @@ function render() {
   const up = state.toolUpgrade || { running: false, text: '', ok: true };
   const upDisabled = locked || Boolean(up.running);
   $('upgradeLuxBtn').style.display = isYt ? 'none' : 'inline-block';
+  $('upgradeGoBtn').style.display = isYt ? 'none' : 'inline-block';
   $('upgradeYtDlpBtn').style.display = isYt ? 'inline-block' : 'none';
   $('upgradeFfmpegBtn').style.display = isYt ? 'inline-block' : 'none';
+  $('upgradePythonBtn').style.display = isYt ? 'inline-block' : 'none';
+
+  const envObj = state.env || {};
+  $('upgradeLuxBtn').textContent = envObj.luxInstalled ? '升级 Lux' : '安装 Lux';
+  $('upgradeGoBtn').textContent = envObj.goInstalled ? '升级 Go' : '安装 Go';
+  $('upgradeYtDlpBtn').textContent = envObj.ytDlpInstalled ? '升级 yt-dlp' : '安装 yt-dlp';
+  $('upgradePythonBtn').textContent = envObj.pythonInstalled ? '升级 Python' : '安装 Python';
+  $('upgradeFfmpegBtn').textContent = envObj.ffmpegInstalled ? '升级 FFmpeg' : '安装 FFmpeg';
+
   const defaultTitles = {
-    upgradeLuxBtn: '通过 go install 重新编译并覆盖全局 lux.exe',
-    upgradeYtDlpBtn: '通过 pip 升级全局 yt-dlp[default]（含匹配的 EJS 组件）',
+    upgradeLuxBtn: '通过 go install 安装/更新全局 lux.exe',
+    upgradeGoBtn: '通过 winget 官方包安装或升级全局 Go（不区分原安装方式）',
+    upgradeYtDlpBtn: '通过 pip 安装/升级全局 yt-dlp[default]（含匹配的 EJS 组件）',
     upgradeFfmpegBtn: '下载最新 FFmpeg 压缩包原地覆盖更新全局安装目录（未安装则安装并加入 PATH）',
+    upgradePythonBtn: '通过 winget 官方包安装或升级全局 Python 3.13（不区分原安装方式）',
   };
-  for (const id of ['upgradeLuxBtn', 'upgradeYtDlpBtn', 'upgradeFfmpegBtn']) {
+  for (const id of ['upgradeLuxBtn', 'upgradeGoBtn', 'upgradeYtDlpBtn', 'upgradeFfmpegBtn', 'upgradePythonBtn']) {
     $(id).disabled = upDisabled;
     $(id).title = locked ? '有任务正在下载或排队，全部完成或全部暂停后才能升级全局组件' : defaultTitles[id];
   }
@@ -416,6 +428,8 @@ const COMMAND_BINDINGS = [
   ['copyLux', 'click', () => send({ type: 'copyLux' })],
   ['clearCookie', 'click', () => send({ type: 'clear' })],
   ['upgradeLuxBtn', 'click', () => startToolUpgrade('lux')],
+  ['upgradeGoBtn', 'click', () => startToolUpgrade('go')],
+  ['upgradePythonBtn', 'click', () => startToolUpgrade('python')],
   ['upgradeYtDlpBtn', 'click', () => startToolUpgrade('ytdlp')],
   ['upgradeFfmpegBtn', 'click', () => startToolUpgrade('ffmpeg')],
   ['recheckEnvBtn', 'click', () => {

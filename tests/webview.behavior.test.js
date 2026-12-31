@@ -253,7 +253,15 @@ const PAGE_TEST_SCRIPT = `(async function() {
   window.__sendFromExt({ type: 'itemStatus', id: item0.dataset.rowId, status: '' });
 
   // 运行环境卡片升级按钮：B 站模式只显示「升级 Lux」，点击发 upgradeTool 消息，升级完成后恢复
-  results.biliUpgradeBtnVisibleOnly = $('upgradeLuxBtn').style.display !== 'none' && $('upgradeYtDlpBtn').style.display === 'none' && $('upgradeFfmpegBtn').style.display === 'none';
+  results.biliUpgradeBtnVisibleOnly = $('upgradeLuxBtn').style.display !== 'none' && $('upgradeGoBtn').style.display !== 'none' && $('upgradeYtDlpBtn').style.display === 'none' && $('upgradeFfmpegBtn').style.display === 'none' && $('upgradePythonBtn').style.display === 'none';
+  results.goBtnLabelFollowsEnv = $('upgradeGoBtn').textContent === '升级 Go';
+  window.__sendFromExt({ type: 'envStatus', env: { goInstalled: false, luxInstalled: true, luxVersion: 'v0.24.1' } });
+  results.missingGoShowsInstallLabel = $('upgradeGoBtn').textContent === '安装 Go' && $('upgradeLuxBtn').textContent === '升级 Lux';
+  clearSent();
+  $('upgradeGoBtn').click();
+  results.installGoMsgSent = Boolean(lastMsg('upgradeTool') && lastMsg('upgradeTool').tool === 'go');
+  window.__sendFromExt({ type: 'toolUpgradeState', tool: 'go', running: false, ok: true, text: '' });
+  window.__sendFromExt({ type: 'envStatus', env: { goInstalled: true, goVersion: 'go1.23.1', luxInstalled: true, luxVersion: 'v0.24.1' } });
   clearSent();
   $('upgradeLuxBtn').click();
   results.upgradeLuxMsgSent = Boolean(lastMsg('upgradeTool') && lastMsg('upgradeTool').tool === 'lux') && $('upgradeLuxBtn').disabled === true;
@@ -459,7 +467,13 @@ const PAGE_TEST_SCRIPT = `(async function() {
   window.__sendFromExt({ type: 'envStatus', platform: 'youtube', env: { platform: 'youtube', pythonInstalled: true, pythonVersion: 'Python 3.13.0', ytDlpInstalled: true, ytDlpVersion: '2026.12.12', ffmpegInstalled: true, ffmpegVersion: '2024-11-28' } });
   window.__sendFromExt({ type: 'summary', platform: 'youtube', summary: { saved: true, length: 900 }, verify: { tested: true, ok: true } });
   results.youtubeEnvAndCookieRendered = $('stGo').textContent.includes('Python 3.13.0') && $('stLux').textContent.includes('2026.12.12') && $('stFfmpeg').className === 'ok';
-  results.youtubeUpgradeBtnsVisible = $('upgradeLuxBtn').style.display === 'none' && $('upgradeYtDlpBtn').style.display !== 'none' && $('upgradeFfmpegBtn').style.display !== 'none';
+  results.youtubeUpgradeBtnsVisible = $('upgradeLuxBtn').style.display === 'none' && $('upgradeGoBtn').style.display === 'none' && $('upgradeYtDlpBtn').style.display !== 'none' && $('upgradeFfmpegBtn').style.display !== 'none' && $('upgradePythonBtn').style.display !== 'none';
+  window.__sendFromExt({ type: 'envStatus', platform: 'youtube', env: { platform: 'youtube', pythonInstalled: false, ytDlpInstalled: false, ffmpegInstalled: false } });
+  results.missingPythonAndYtdlpShowInstallLabel = $('upgradePythonBtn').textContent === '安装 Python' && $('upgradeYtDlpBtn').textContent === '安装 yt-dlp' && $('upgradeFfmpegBtn').textContent === '安装 FFmpeg';
+  clearSent();
+  $('upgradePythonBtn').click();
+  results.installPythonMsgSent = Boolean(lastMsg('upgradeTool') && lastMsg('upgradeTool').tool === 'python');
+  window.__sendFromExt({ type: 'toolUpgradeState', tool: 'python', running: false, ok: true, text: '' });
   clearSent();
   $('upgradeYtDlpBtn').click();
   results.upgradeYtDlpMsgSent = Boolean(lastMsg('upgradeTool') && lastMsg('upgradeTool').tool === 'ytdlp' && lastMsg('upgradeTool').platform === 'youtube');

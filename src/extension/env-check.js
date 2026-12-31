@@ -151,10 +151,27 @@ export function getCachedYoutubeEnv() {
   return cachedYtEnv;
 }
 
+/** 扫描 winget 默认按用户安装的 Python 目录（%LOCALAPPDATA%\Programs\Python\Python3xx），装完无需重启 VS Code 也能找到 */
+function getLocalPythonDirs() {
+  const base = process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs', 'Python') : '';
+  if (!base || !fs.existsSync(base)) return [];
+  try {
+    return fs.readdirSync(base, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && /^Python3\d+/i.test(d.name))
+      .map((d) => d.name)
+      .sort()
+      .reverse()
+      .map((name) => path.join(base, name));
+  } catch {
+    return [];
+  }
+}
+
 function getPythonCandidates() {
   const cfg = vscode.workspace.getConfiguration('videoStash').get('pythonPath', '');
   return [
     cfg ? { bin: cfg, prefix: [] } : null,
+    ...getLocalPythonDirs().map((dir) => ({ bin: path.join(dir, 'python.exe'), prefix: [] })),
     { bin: 'python', prefix: [] },
     { bin: 'py', prefix: ['-3'] },
   ].filter(Boolean);
@@ -164,6 +181,7 @@ function getYtDlpCandidates(pythonSpec) {
   const cfg = vscode.workspace.getConfiguration('videoStash').get('ytDlpPath', '');
   const list = [];
   if (cfg) list.push({ bin: cfg, prefix: [] });
+  for (const dir of getLocalPythonDirs()) list.push({ bin: path.join(dir, 'Scripts', process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp'), prefix: [] });
   list.push({ bin: 'yt-dlp', prefix: [] });
   if (pythonSpec) list.push({ bin: pythonSpec.bin, prefix: [...pythonSpec.prefix, '-m', 'yt_dlp'] });
   else list.push({ bin: 'python', prefix: ['-m', 'yt_dlp'] });

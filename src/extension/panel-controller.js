@@ -11,7 +11,7 @@ import { CdpLoginService } from './cdp-login.js';
 import { DownloadRunner } from './download-runner.js';
 import { createLuxAdapter } from './adapters/lux-adapter.js';
 import { createYtdlpAdapter, normalizeProxy, detectWindowsSystemProxy } from './adapters/ytdlp-adapter.js';
-import { upgradeYtDlpFlow, upgradeLuxFlow, upgradeFfmpegFlow, resolveFfmpegTargetDir } from './updater.js';
+import { upgradeYtDlpFlow, upgradeLuxFlow, upgradeFfmpegFlow, resolveFfmpegTargetDir, installOrUpgradeRuntimeFlow } from './updater.js';
 import { renderPanelHtml } from './html-template.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -342,7 +342,7 @@ export class PanelController {
       },
       upgradeTool: async (msg) => {
         const tool = String(msg.tool || '');
-        if (!['lux', 'ytdlp', 'ffmpeg'].includes(tool)) return;
+        if (!['lux', 'go', 'ytdlp', 'python', 'ffmpeg'].includes(tool)) return;
 
         if (this.upgradingTool) {
           this.post({ type: 'toolUpgradeState', ...this.toolUpgradeState });
@@ -359,33 +359,43 @@ export class PanelController {
         let bEnv = null;
         let yEnv = null;
         let ytProxy = '';
+        const labelMap = { lux: 'Lux', go: 'Go', ytdlp: 'yt-dlp', python: 'Python 3.13', ffmpeg: 'FFmpeg' };
         if (tool === 'lux') {
           bEnv = checkLocalEnvSync();
           if (!bEnv.goInstalled) {
-            vscode.window.showWarningMessage('未检测到 Go，无法通过 go install 升级 Lux');
+            vscode.window.showWarningMessage('未检测到 Go，请先点击「安装 Go」按钮安装 Go 后再安装 Lux');
             return;
           }
           const luxTarget = bEnv.luxBin || getLuxBin();
-          confirmDetail = `将执行 go install github.com/iawia002/lux@master，重新编译并覆盖本机全局 Lux：\n${luxTarget}\n（自动使用国内镜像加速，失败回退官方代理；升级后立即对后续下载生效）`;
+          confirmDetail = `将执行 go install github.com/iawia002/lux@master，重新编译并写入本机全局 Lux：\n${luxTarget}\n（已装则更新，未装则直接安装；自动使用国内镜像加速，失败回退官方代理）`;
+        } else if (tool === 'go' || tool === 'python') {
+          ytProxy = normalizeProxy(detectWindowsSystemProxy());
+          const isGo = tool === 'go';
+          const envObj = isGo ? checkLocalEnvSync() : checkYoutubeEnvSync();
+          const already = isGo ? Boolean(envObj.goInstalled) : Boolean(envObj.pythonInstalled);
+          confirmDetail = `将通过 Windows 自带 winget 官方包源${already ? '升级' : '安装'} ${labelMap[tool]}（包 ID：${isGo ? 'GoLang.Go' : 'Python.Python.3.13'}）：\nwinget install -e --id ${isGo ? 'GoLang.Go' : 'Python.Python.3.13'} --silent\n统一使用这一条命令处理安装与升级，不判断原安装方式；如弹出系统 UAC 授权窗口请点击允许。`;
         } else if (tool === 'ytdlp') {
           yEnv = checkYoutubeEnvSync();
           if (!yEnv.pythonInstalled) {
-            vscode.window.showWarningMessage('未检测到 Python，无法通过 pip 升级 yt-dlp');
+            vscode.window.showWarningMessage('未检测到 Python，请先点击「安装 Python」安装 Python 后再安装 yt-dlp');
             return;
           }
           ytProxy = normalizeProxy(this.getProxy('youtube'));
-          confirmDetail = `将通过 pip 升级当前全局 Python 环境的 yt-dlp：\npython -m pip install -U "yt-dlp[default]"\n会自动对齐安装官方匹配的 yt-dlp-ejs 版本（避免旧 EJS 残留），直接更新全局包。${ytProxy ? `\n网络走代理：${ytProxy}` : ''}`;
+          confirmDetail = `将通过 pip 安装/升级当前全局 Python 环境的 yt-dlp：\npython -m pip install -U "yt-dlp[default]"\n未装则直接安装、已装则升级；同时自动对齐官方匹配的 yt-dlp-ejs 版本。${ytProxy ? `\n网络走代理：${ytProxy}` : ''}`;
         } else {
           yEnv = checkYoutubeEnvSync();
           ytProxy = normalizeProxy(this.getProxy('youtube'));
           const plan = resolveFfmpegTargetDir(yEnv.ffmpegBin || '');
           confirmDetail = plan.needsPathRegister
-            ? `未检测到现有标准 FFmpeg 目录，将下载最新构建安装到：\n${plan.targetDir}\n并自动把其 bin 目录加入用户 PATH（当前插件立即生效，新开的终端也可直接使用全局 ffmpeg）。`
+            ? `将下载最新 FFmpeg 构建压缩包安装到：\n${plan.targetDir}\n并自动把其 bin 目录加入用户 PATH（当前插件立即生效，新开的终端也可直接使用全局 ffmpeg）。`
             : `将下载最新 FFmpeg 构建压缩包，原地覆盖更新当前生效的全局安装目录：\n${plan.targetDir}\n不改动 PATH，本机所有终端的全局 ffmpeg 命令同步变为新版本（带备份回滚保护）。`;
         }
 
-        const pick = await vscode.window.showWarningMessage('确认升级本机全局组件吗？', { modal: true, detail: confirmDetail }, '升级');
-        if (pick !== '升级') {
+        const toolLabel = labelMap[tool];
+
+        const actionWord = (tool === 'go' || tool === 'python' || tool === 'lux' || tool === 'ytdlp' || tool === 'ffmpeg') ? '安装 / 升级' : '升级';
+        const pick = await vscode.window.showWarningMessage(`确认对 ${toolLabel} 执行全局安装 / 升级吗？`, { modal: true, detail: confirmDetail }, actionWord);
+        if (pick !== actionWord) {
           this.toolUpgradeState = { tool, running: false, ok: true, text: '' };
           this.post({ type: 'toolUpgradeState', ...this.toolUpgradeState });
           return;
@@ -417,23 +427,31 @@ export class PanelController {
           } else if (tool === 'ytdlp') {
             const pySpec = getPythonRunSpec();
             result = await upgradeYtDlpFlow({ pythonBin: pySpec.bin, pythonPrefix: pySpec.prefixArgs, proxy: ytProxy, onStage });
+          } else if (tool === 'go' || tool === 'python') {
+            result = await installOrUpgradeRuntimeFlow({ runtime: tool, proxy: ytProxy, onStage });
           } else {
             result = await upgradeFfmpegFlow({ currentFfmpegPath: (getCachedYoutubeEnv().ffmpegBin || ''), proxy: ytProxy, onStage });
           }
 
-          // 升级完成后刷新环境检测行（UI 展示新版本号）
-          const targetPlatform = tool === 'lux' ? 'bilibili' : 'youtube';
+          // 安装/升级完成后刷新环境检测行（UI 展示新版本号；Python/Go 新装后立即重读 PATH 与常见安装目录）
+          const targetPlatform = (tool === 'lux' || tool === 'go') ? 'bilibili' : 'youtube';
           const newEnv = await (targetPlatform === 'youtube' ? checkYoutubeEnvAsync() : checkLocalEnvAsync());
           this.post({ type: 'envStatus', platform: targetPlatform, env: newEnv });
 
-          this.toolUpgradeState = { tool, running: false, ok: true, text: result.message };
+          let finalText = result.message;
+          if (tool === 'go') {
+            finalText = newEnv.goInstalled ? `Go 当前已就绪：${newEnv.goVersion || '已安装'}` : 'Go 安装命令已结束，但未自动探测到（可点「重新检测」或重载窗口）';
+          } else if (tool === 'python') {
+            finalText = newEnv.pythonInstalled ? `Python 当前已就绪：${newEnv.pythonVersion || '已安装'}` : 'Python 安装命令已结束，但未自动探测到（可点「重新检测」或重载窗口）';
+          }
+          this.toolUpgradeState = { tool, running: false, ok: true, text: finalText };
           this.post({ type: 'toolUpgradeState', ...this.toolUpgradeState });
-          vscode.window.showInformationMessage('VideoStash 升级完成：' + result.message);
+          vscode.window.showInformationMessage('VideoStash：' + finalText);
         } catch (err) {
           const msgText = err && err.message ? err.message : String(err);
           this.toolUpgradeState = { tool, running: false, ok: false, text: msgText.slice(0, 180) };
           this.post({ type: 'toolUpgradeState', ...this.toolUpgradeState });
-          vscode.window.showWarningMessage('VideoStash 升级失败：' + msgText.slice(0, 300));
+          vscode.window.showWarningMessage(`VideoStash ${toolLabel} 安装/升级未完成：` + msgText.slice(0, 300));
         } finally {
           this.upgradingTool = '';
         }

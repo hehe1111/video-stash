@@ -10,7 +10,7 @@
   - `env-check.js`：本机 Go / Lux（B 站）与 Python / yt-dlp / ffmpeg（YouTube）环境检测（同步与异步共用候选配置）。
   - `cookie-store.js`：SecretStorage 读写封装（`createCookieStore` 支持按平台 key 隔离，B 站 `bilibili.cookie`、YouTube `youtube.cookie`）、B 站 Cookie 摘要与 `nav` 验证。
   - `cdp-login.js`：受控 Chrome 启动/复用、CDP 按站点域名抓取 Cookie、自动监听轮询与 Cookie 回灌（`getSite` 注入当前平台配置）。
-  - `updater.js`：全局组件升级（Lux `go install @master` 覆盖 GOPATH/bin、yt-dlp 通过 `pip install -U yt-dlp[default]` 对齐 EJS、FFmpeg 统一「下载 ZIP→解压→原地覆盖真实安装目录 / 未装则装托管目录并加 User PATH」，含备份回滚与 `go version -m` 真实模块版本读取）；纯 Node 无 `vscode` 依赖，可在 Node 直接单测。
+  - `updater.js`：全局组件安装与升级（Lux `go install @master` 写 GOPATH/bin、yt-dlp `pip install -U yt-dlp[default]` 对齐 EJS、FFmpeg 统一「下载 ZIP→解压→原地覆盖真实安装目录 / 未装则装托管目录并加 User PATH」；Go 与 Python 运行时统一走 `winget install -e --id` 一条命令兼顾安装/升级不按原安装方式分支，完成后重读注册表刷新当前进程 PATH；含备份回滚与 `go version -m` 真实模块版本读取）；纯 Node 无 `vscode` 依赖，可在 Node 直接单测。
   - `download-runner.js`：平台无关的全局严格串行队列内核（`DownloadRunner` + `killProcessTree`；所有平台下载/重试进同一 `queueTail`，同一时刻最多 1 个下载子进程；支持取消、暂停/继续、暂停全部）。
   - `adapters/lux-adapter.js` / `adapters/ytdlp-adapter.js`：平台适配器（环境判定、格式探测与选最高清、命令参数构造、进度解析、Cookie 处理、Cookie 验证；YouTube 走 Netscape `cookies.txt` 临时文件并支持 `--proxy`）。`lux-runner.js` 保留 `LuxRunner` 兼容包装。
   - `html-template.js`：读取 `src/panel.html` 并用 `split().join()` 替换纯占位符（禁止用含 `$` 未防护的字符串 replace 直接拼用户数据）。

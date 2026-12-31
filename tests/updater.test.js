@@ -16,6 +16,9 @@ import {
   findExtractedZipRoot,
   copyExtractedToTarget,
   restoreTargetBinFromBackup,
+  buildWingetInstallArgs,
+  isWingetSuccessOrAlready,
+  isMeaningfulStepLine,
 } from '../src/extension/updater.js';
 
 // 1. yt-dlp 使用官方 default 依赖组（锁定匹配的 yt-dlp-ejs）与代理参数
@@ -82,5 +85,20 @@ try {
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
+
+// 6. Go / Python 统一 winget 安装升级参数与成功码判定
+const wgArgs = buildWingetInstallArgs('GoLang.Go', 'http://127.0.0.1:7890');
+assert.ok(wgArgs.includes('install') && wgArgs.includes('GoLang.Go') && wgArgs.includes('-e') && wgArgs.includes('--silent'));
+assert.deepStrictEqual(wgArgs.slice(-2), ['--proxy', 'http://127.0.0.1:7890']);
+assert.ok(!buildWingetInstallArgs('Python.Python.3.13', '').includes('--proxy'));
+
+assert.strictEqual(isWingetSuccessOrAlready(0, ''), true);
+assert.strictEqual(isWingetSuccessOrAlready(-1978335189, ''), true, '0x8A15002B 已是最新无需更新应视为成功');
+assert.strictEqual(isWingetSuccessOrAlready(1, 'No available upgrade found.'), true, '文本提示无可用升级也应视为已达目标');
+assert.strictEqual(isWingetSuccessOrAlready(1, 'Downloading installer failed'), false);
+
+assert.strictEqual(isMeaningfulStepLine('██████████ 45%'), false, '进度条行不应刷到状态文案上');
+assert.strictEqual(isMeaningfulStepLine(''), false);
+assert.strictEqual(isMeaningfulStepLine('正在下载 GoLang.Go 1.24.0'), true);
 
 console.log('updater.test.js: all unit tests passed');
