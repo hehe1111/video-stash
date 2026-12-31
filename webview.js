@@ -183,7 +183,7 @@ const rowCallbacks = {
     const url = linkList.getInputValue(id).trim();
     const dir = state.dir.trim();
     if (!url || !dir) return;
-    linkList.updateTaskInfo(id, { percent: 0, sizeText: '', speedText: '' });
+    linkList.updateTaskInfo(id, { percent: 0, sizeText: '', speedText: '', errorText: '' });
     linkList.setTaskStatus(id, 'running');
     render();
     send({ type: 'retryOne', id, url, dir, proxy: state.proxy });
@@ -666,6 +666,7 @@ const messageHandlers = {
       videoTitle: msg.videoTitle,
       formatText: msg.formatText,
       stageText: msg.stageText,
+      errorText: msg.errorText,
     });
     render();
   },

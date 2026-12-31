@@ -199,7 +199,8 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
     } else if (st === 'done') {
       metaEl.appendChild(h('span', { class: 'ok', text: '✓ 已完成' + (rowState.sizeText ? ' · ' + rowState.sizeText : '') }));
     } else if (st === 'error') {
-      metaEl.appendChild(h('span', { class: 'err', text: '✕ 下载失败，可点击右侧重试图标重试' }));
+      const reason = rowState.errorText || '下载失败，可点击右侧重试图标重试';
+      metaEl.appendChild(h('span', { class: 'err', title: reason, text: '✕ ' + reason }));
     } else if (st === 'cancelled') {
       metaEl.appendChild(h('span', { text: '■ 已终止下载，可点击右侧图标重试' }));
     } else {

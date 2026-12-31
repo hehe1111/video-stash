@@ -9,7 +9,7 @@ import { createCookieStore } from './cookie-store.js';
 import { CdpLoginService } from './cdp-login.js';
 import { DownloadRunner } from './download-runner.js';
 import { createLuxAdapter } from './adapters/lux-adapter.js';
-import { createYtdlpAdapter, normalizeProxy } from './adapters/ytdlp-adapter.js';
+import { createYtdlpAdapter, normalizeProxy, detectWindowsSystemProxy } from './adapters/ytdlp-adapter.js';
 import { renderPanelHtml } from './html-template.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -95,7 +95,12 @@ export class PanelController {
   }
 
   getProxy(p = this.platform) {
-    return p === 'youtube' ? String(this.context.workspaceState.get('youtubeProxy', '') || '') : '';
+    if (p !== 'youtube') return '';
+    // 代理输入留空（含首次未配置）时自动带出 Windows 系统代理（如 127.0.0.1:7890），避免系统代理模式下 yt-dlp 直连被风控；
+    // 只有填了具体端口/地址才优先使用用户填写的值。
+    const saved = this.context.workspaceState.get('youtubeProxy');
+    if (typeof saved === 'string' && saved.trim()) return saved.trim();
+    return detectWindowsSystemProxy();
   }
 
   checkEnvSyncFor(p = this.platform) {
@@ -279,7 +284,7 @@ export class PanelController {
         this.post({ type: 'itemStatus', platform, id: msg.id, status: 'error' });
         return;
       }
-      const proxy = platform === 'youtube' ? normalizeProxy(msg.proxy !== undefined ? msg.proxy : this.getProxy('youtube')) : '';
+      const proxy = platform === 'youtube' ? normalizeProxy(msg.proxy || this.getProxy('youtube')) : '';
       await this.luxRunner.runRetry(String(msg.id), url, dir, cookie, { platform, proxy });
     };
 
@@ -484,7 +489,7 @@ export class PanelController {
         await ctx.workspaceState.update(dirKey, dir);
         let proxy = '';
         if (platform === 'youtube') {
-          const rawProxyInput = msg.proxy !== undefined ? String(msg.proxy) : this.getProxy('youtube');
+          const rawProxyInput = msg.proxy ? String(msg.proxy) : this.getProxy('youtube');
           if (msg.proxy !== undefined) await ctx.workspaceState.update('youtubeProxy', rawProxyInput.trim());
           proxy = normalizeProxy(rawProxyInput);
         }

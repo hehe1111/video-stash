@@ -138,7 +138,8 @@ input.dir-input:disabled { opacity: 0.55; }
 .clear-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; padding: 0; background: transparent; color: #7d8590; border: none; font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .clear-btn:hover { color: #e6edf3; }
 
-.task-meta { display: flex; align-items: center; gap: 9px; font-size: 13px; color: #7d8590; margin-bottom: 6px; min-height: 15px; }
+.task-meta { display: flex; align-items: center; gap: 9px; font-size: 13px; color: #7d8590; margin-bottom: 6px; min-height: 15px; min-width: 0; }
+.task-meta span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-meta .chip { background: rgba(56,189,248,0.11); color: #38bdf8; padding: 1px 6px; border-radius: 4px; font-size: 12px; font-family: Consolas, monospace; }
 .task-track { height: 5px; background: rgba(255,255,255,0.07); border-radius: 3px; overflow: hidden; }
 .task-fill { height: 100%; width: 0%; border-radius: 3px; background: linear-gradient(90deg, #38bdf8, #6366f1); transition: width .15s; }

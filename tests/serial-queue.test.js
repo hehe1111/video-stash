@@ -11,7 +11,7 @@ import { spawn as nodeSpawn } from 'node:child_process';
 import { LuxRunner } from '../src/extension/lux-runner.js';
 import { DownloadRunner } from '../src/extension/download-runner.js';
 import { createLuxAdapter } from '../src/extension/adapters/lux-adapter.js';
-import { createYtdlpAdapter, normalizeProxy, writeNetscapeCookieFile } from '../src/extension/adapters/ytdlp-adapter.js';
+import { createYtdlpAdapter, normalizeProxy, writeNetscapeCookieFile, mapYtdlpErrorText, detectWindowsSystemProxy } from '../src/extension/adapters/ytdlp-adapter.js';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lux-serial-test-'));
 const timelineFile = path.join(tmp, 'timeline.log');
@@ -213,6 +213,10 @@ async function main() {
   assert.strictEqual(normalizeProxy('http://127.0.0.1:10809'), 'http://127.0.0.1:10809');
   assert.strictEqual(normalizeProxy('socks5://127.0.0.1:1080'), 'socks5://127.0.0.1:1080');
   assert.strictEqual(normalizeProxy('127.0.0.1:7890'), 'http://127.0.0.1:7890');
+  assert.ok(typeof detectWindowsSystemProxy() === 'string', '读取 Windows 系统代理应为字符串不抛错');
+  assert.ok(mapYtdlpErrorText('ERROR: [youtube] xxx: Sign in to confirm you’re not a bot.').includes('人机验证风控'));
+  assert.ok(mapYtdlpErrorText('Requested format is not available. Use --list-formats').includes('未解析到可下载视频流'));
+  assert.ok(mapYtdlpErrorText('ERROR: [youtube] xxx: HTTP Error 403: Forbidden').includes('HTTP 403'));
 
   const standaloneCookieFile = writeNetscapeCookieFile('SAPISID=yt-secret; SID=abc123');
   assert.ok(fs.existsSync(standaloneCookieFile) && fs.readFileSync(standaloneCookieFile, 'utf8').includes('SAPISID\t'), '应生成含 SAPISID 的 Netscape cookie 文件');
@@ -271,6 +275,7 @@ async function main() {
     assert.ok(line.includes('PROXY=http://127.0.0.1:7890'), '下载命令必须带上规范化后的 --proxy 参数');
     assert.ok(line.includes('-f bestvideo+bestaudio/best'), '有 ffmpeg 时应选最佳音视频合并格式');
     assert.ok(line.includes('--continue'), '必须带 --continue 支持 .part 断点续传');
+    assert.ok(line.includes('--js-runtimes node'), '下载必须显式启用 node JS 运行时解 n 签名');
   }
   const ytProbes = ytRawLines.filter((l) => l.startsWith('PROBE '));
   assert.strictEqual(ytProbes.length, 2);

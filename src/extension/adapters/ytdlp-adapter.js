@@ -3,9 +3,31 @@ import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import tls from 'node:tls';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 
 const CHROME_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+// yt-dlp 2026+ 默认只开 deno 且 EJS 脚本需 0.9.0+；显式启用本机 node 运行时并允许拉取匹配 EJS 脚本
+export const YTDLP_EJS_ARGS = ['--js-runtimes', 'node', '--remote-components', 'ejs:github'];
+
+/** 读取 Windows 系统代理（非 TUN 模式下 yt-dlp 不会自动走系统代理，用于未手动配置时的默认带出） */
+export function detectWindowsSystemProxy() {
+  if (process.platform !== 'win32') return '';
+  try {
+    const ps = '(Get-ItemProperty "HKCU:/Software/Microsoft/Windows/CurrentVersion/Internet Settings" -ErrorAction Stop).ProxyEnable; (Get-ItemProperty "HKCU:/Software/Microsoft/Windows/CurrentVersion/Internet Settings" -ErrorAction Stop).ProxyServer';
+    const out = execFileSync('powershell', ['-NoProfile', '-Command', ps], { encoding: 'utf8', windowsHide: true, timeout: 4000 });
+    const lines = out.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+    if (lines[0] !== '1' || !lines[1]) return '';
+    let server = lines[1];
+    if (server.includes('=')) {
+      const m = server.match(/https?=([^;]+)/i);
+      server = m ? m[1] : '';
+    }
+    return normalizeProxy(server);
+  } catch {
+    return '';
+  }
+}
 
 let cookieFileSeq = 0;
 
@@ -126,10 +148,16 @@ async function fetchYoutubeHome(cookie, proxy, timeoutMs = 12000) {
 }
 
 /** 用 yt-dlp -J 探测视频信息与可用格式 */
-export function probeYtdlp({ binSpec, cookieVal, url, proxy, onChild, spawnImpl = spawn, timeoutMs = 90000 }) {
+export function probeYtdlp({ binSpec, cookieVal, url, proxy, extraArgs = [], onChild, spawnImpl = spawn, timeoutMs = 90000 }) {
   return new Promise((resolve) => {
     const proxyArgs = proxy ? ['--proxy', proxy] : [];
-    const args = [...(binSpec.prefixArgs || []), '--no-playlist', '--no-warnings', '-J', '--cookies', cookieVal, ...proxyArgs, url];
+    // 探测也必须带 -f（默认 b 对纯分离流视频会直接报 Requested format is not available）以及 EJS 解签参数
+    const args = [
+      ...(binSpec.prefixArgs || []),
+      '--no-playlist', '-J', '-f', 'bestvideo+bestaudio/best',
+      ...YTDLP_EJS_ARGS, ...extraArgs,
+      '--cookies', cookieVal, ...proxyArgs, url,
+    ];
     let stdout = '';
     let stderr = '';
     let done = false;
@@ -172,12 +200,15 @@ export function probeYtdlp({ binSpec, cookieVal, url, proxy, onChild, spawnImpl 
           quality: [f.height ? `${f.height}p` : (f.format_note || ''), f.ext, f.vcodec && f.vcodec !== 'none' ? '视频' : '音频'].filter(Boolean).join(' · '),
           size: f.filesize ? `${Math.round(f.filesize / 1048576)}MiB` : '',
           height: f.height || 0,
+          width: f.width || 0,
           vcodec: f.vcodec || '',
           acodec: f.acodec || '',
           fps: f.fps || 0,
         }));
-        const heights = streams.filter((s) => s.vcodec && s.vcodec !== 'none' && s.height > 0).map((s) => s.height);
-        const maxHeight = heights.length ? Math.max(...heights) : 0;
+        // 用短边像素代表画质档位（横屏 1920x1080 -> 1080P，竖屏 Shorts 1080x1920 同样 -> 1080P）
+        const shortSides = streams.filter((s) => s.vcodec && s.vcodec !== 'none' && s.height > 0)
+          .map((s) => (s.width > 0 ? Math.min(s.width, s.height) : s.height));
+        const maxHeight = shortSides.length ? Math.max(...shortSides) : 0;
         finishProbe({ ok: true, streams, formats, title: parsed.title || '', maxHeight });
       } else {
         const errLine = (stderr || stdout).split(/\r?\n/).filter((l) => l.includes('ERROR')).slice(-1)[0] || `yt-dlp 探测失败 (code=${code})`;
@@ -185,6 +216,27 @@ export function probeYtdlp({ binSpec, cookieVal, url, proxy, onChild, spawnImpl 
       }
     });
   });
+}
+
+/** 提取 yt-dlp 错误原因并转成用户可操作的短提示（显示在卡片上） */
+export function mapYtdlpErrorText(text) {
+  if (/Sign in to confirm|not a bot/i.test(text)) {
+    return '触发 YouTube 人机验证风控：请检查代理端口配置，或重新抓 Cookie 后重试';
+  }
+  if (/Requested format is not available|Only images are available/i.test(text)) {
+    return '未解析到可下载视频流（可能被风控）：请检查代理后重抓 Cookie 重试';
+  }
+  if (/HTTP Error 403|Forbidden/i.test(text)) {
+    return '视频流地址被拒（HTTP 403）：重抓 Cookie 或切换代理节点后重试';
+  }
+  if (/timed out|Connection refused|Failed to connect|ProxyError|Network is unreachable/i.test(text)) {
+    return '网络/代理连接失败：请检查本地代理端口是否开启';
+  }
+  const errMatches = [...text.matchAll(/ERROR:\s*([^\r\n]+)/g)];
+  if (errMatches.length > 0) {
+    return errMatches[errMatches.length - 1][1].trim().slice(0, 110);
+  }
+  return '';
 }
 
 export function parseYtdlpProgress(text, info) {
@@ -271,6 +323,7 @@ export function createYtdlpAdapter(deps = {}) {
         '--no-playlist',
         '--newline',
         '--continue',
+        ...YTDLP_EJS_ARGS,
         '--cookies', cookieVal,
         '-o', path.join(dir, '%(title).120B [%(id)s].%(ext)s'),
       ];
@@ -280,6 +333,10 @@ export function createYtdlpAdapter(deps = {}) {
       return args;
     },
     parseProgress: parseYtdlpProgress,
+    parseErrorText(text, info) {
+      const msg = mapYtdlpErrorText(text);
+      if (msg) info.errorText = msg;
+    },
     shouldKeepLogLine(t) {
       if (!t) return false;
       if (t.startsWith('[download]') && t.includes('%')) return false;

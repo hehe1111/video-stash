@@ -247,6 +247,11 @@ const PAGE_TEST_SCRIPT = `(async function() {
   document.querySelectorAll('.link-item')[1].querySelector('.del-btn').click();
   $('dedupeNotice').style.display = 'none';
 
+  // error 状态展示后端传回的具体失败原因（如人机验证风控提示）
+  window.__sendFromExt({ type: 'itemStatus', id: item0.dataset.rowId, status: 'error', errorText: '触发 YouTube 人机验证风控：请检查代理端口配置' });
+  results.errorCardShowsReason = item0.querySelector('.task-meta').textContent.includes('触发 YouTube 人机验证风控');
+  window.__sendFromExt({ type: 'itemStatus', id: item0.dataset.rowId, status: '' });
+
   // 9. 批量下载生命周期、锁定、状态图标、重试、终止、进度展示、结束解锁
   clearSent();
   $('downloadBtn').click();

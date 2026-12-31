@@ -55,6 +55,7 @@ export class DownloadRunner {
       sizeText: info.sizeText,
       videoTitle: info.videoTitle,
       stageText: info.stageText,
+      errorText: status === 'error' ? (info.errorText || '') : '',
     });
   }
 
@@ -216,7 +217,7 @@ export class DownloadRunner {
     const platform = adapter.platform || 'bilibili';
     fs.mkdirSync(dir, { recursive: true });
 
-    const info = { percent: null, sizeText: '', speedText: '', videoTitle: '', stageText: '' };
+    const info = { percent: null, sizeText: '', speedText: '', videoTitle: '', stageText: '', errorText: '' };
     const taskLabel = label || url;
     let lastEmitAt = 0;
     let prepared = null;
@@ -231,6 +232,7 @@ export class DownloadRunner {
     const feedOutput = (raw) => {
       const clean = String(raw).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
       adapter.parseProgress(clean, info);
+      if (typeof adapter.parseErrorText === 'function') adapter.parseErrorText(clean, info);
       const parts = clean.split(/(\r\n|\r|\n)/);
       for (let i = 0; i < parts.length; i++) {
         const seg = parts[i];
@@ -354,7 +356,10 @@ export class DownloadRunner {
             if (task.cancelled) finish('cancelled', `>>> 已终止下载（用户取消，已下载分片保留可重试续传）：${url}`);
             else if (task.paused) finish('paused', `>>> 已暂停下载（进度已保留，点击「继续」断点续传）：${url}`);
             else if (code === 0) finish('done', `>>> 下载完成：${url}`);
-            else finish('error', `>>> 下载失败（exit code=${code}）：${url}，可点击该行右侧重试图标重试`);
+            else {
+              if (!info.errorText) info.errorText = `下载失败（exit code=${code}），可点击右侧图标重试`;
+              finish('error', `>>> 下载失败（exit code=${code}）：${url}，${info.errorText}`);
+            }
           });
         });
       } finally {

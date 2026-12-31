@@ -2,7 +2,7 @@
   "name": "video-stash",
   "displayName": "VideoStash 视频下载",
   "description": "在 VS Code 中通过 CDP 获取 Cookie，并调用 Lux（B 站）或 yt-dlp（YouTube）串行下载视频",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "publisher": "local",
   "type": "module",
   "engines": {
