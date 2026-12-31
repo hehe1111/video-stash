@@ -180,7 +180,30 @@ async function main() {
   const slowLogs = fs.readFileSync(slowTimeline, 'utf8').trim().split('\n');
   assert.ok(!slowLogs.some((l) => l.startsWith('START BVpwait')), '排队被暂停的任务绝不能启动子进程');
 
-  console.log(`serial-queue.test.js: all passed（串行并发=1，取消与清空有效，暂停/继续与队列让位验证通过）`);
+  // 5. pauseAll（模拟关闭 VS Code 停用插件）：正在运行与排队的任务全部转暂停并杀进程树
+  fs.writeFileSync(slowTimeline, '');
+  const posts5 = [];
+  const sRunner = new LuxRunner({ post: (m) => posts5.push(m), getLuxBin: () => 'slow-lux', spawnImpl: slowSpawn });
+  const sb = sRunner.runBatch(
+    [
+      { id: 's1', url: 'https://www.bilibili.com/video/BVs1' },
+      { id: 's2', url: 'https://www.bilibili.com/video/BVs2' },
+    ],
+    outDir,
+    'cookie'
+  );
+  await new Promise((r) => setTimeout(r, 150));
+  assert.ok(sRunner.isDownloadingNow(), '关闭前应有任务正在下载');
+  sRunner.pauseAll();
+  const res5 = await sb;
+  await new Promise((r) => setTimeout(r, 500));
+  const sTags = fs.readFileSync(slowTimeline, 'utf8').trim().split('\n').filter((l) => l.startsWith('START ')).map((l) => l.split(' ')[1]);
+  assert.deepStrictEqual(sTags, ['BVs1'], 'pauseAll 后第二个任务不应再启动');
+  assert.strictEqual(res5.pausedCount, 2, '两个任务都应标记为已暂停');
+  assert.deepStrictEqual(sRunner.getActiveTaskStates(), {}, '结束后 activeTasks 已清空');
+  assert.strictEqual(sRunner.isBusy(), false);
+
+  console.log(`serial-queue.test.js: all passed（串行并发=1，取消/清空/暂停续传/关机 pauseAll 全部验证通过）`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

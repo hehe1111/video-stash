@@ -335,6 +335,26 @@ const PAGE_TEST_SCRIPT = `(async function() {
   $('fontMinusBtn').click();
   results.fontScaleDownOk = document.body.style.zoom === '1' && $('fontMinusBtn').disabled === true && Boolean(lastMsg('saveFontScale') && lastMsg('saveFontScale').scale === 1.0);
 
+  // 队列快照节流持久化：等待超过 1s 节流窗口后应向 backend 发送 saveQueueSnapshot
+  await sleep(1150);
+  results.snapshotPersistSent = Boolean(lastMsg('saveQueueSnapshot') && Array.isArray(lastMsg('saveQueueSnapshot').items));
+
+  // 快照恢复与「继续未完成任务」按钮：有 paused 行时显示，点击把所有 paused 行发 resumeDownload
+  window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'paused' });
+  $('quickLinkInput').value = 'https://b23.tv/resume-second';
+  $('addLinkBtn').click();
+  const secondId = document.querySelectorAll('.link-item')[1].dataset.rowId;
+  window.__sendFromExt({ type: 'itemStatus', id: secondId, status: 'paused' });
+  const resumeAllBtn = $('resumeAllPausedBtn');
+  const wasVisibleBeforeClick = resumeAllBtn.style.display !== 'none';
+  clearSent();
+  resumeAllBtn.click();
+  const resumeSentIds = window.__sent.filter((m) => m.type === 'resumeDownload').map((m) => m.id);
+  results.resumeAllPausedWorks = wasVisibleBeforeClick && resumeSentIds.includes(rowId) && resumeSentIds.includes(secondId) && resumeSentIds.length === 2;
+  // 清理第二条测试行（先转为可删除状态），保留 item0 继续后续断言
+  window.__sendFromExt({ type: 'itemStatus', id: secondId, status: 'cancelled' });
+  document.querySelectorAll('.link-item')[1].querySelector('.del-btn').click();
+
   // 删除按钮按行独立：其他任务下载中，已完成行的删除按钮仍可点击
   window.__sendFromExt({ type: 'downloadBusyState', busy: true });
   window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'done' });

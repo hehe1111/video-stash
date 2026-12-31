@@ -223,6 +223,13 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
   return {
     root,
     getValue: () => rowState.value,
+    getSnapshot: () => ({
+      id,
+      url: rowState.value,
+      taskStatus: rowState.taskStatus,
+      percent: rowState.percent,
+      sizeText: rowState.sizeText,
+    }),
     remove: () => root.remove(),
     getTaskStatus: () => rowState.taskStatus,
     setTaskStatusState: (s) => { rowState.taskStatus = s; },
@@ -269,6 +276,36 @@ export function createLinkList(container, baseHandlers) {
       rows.set(id, comp);
       container.appendChild(comp.root);
       return id;
+    },
+    /** 从持久化快照恢复行：保留原行 id；后端仍在跑的任务用后端真实状态，否则未完成的映射为 paused 待续传 */
+    restoreRows(snapshotItems, backendTaskStates = {}) {
+      snapshotItems.forEach((it, idx) => {
+        const id = String(it.id || ('restored-' + (seq + 1)));
+        const num = parseInt(id.replace(/\D/g, ''), 10);
+        if (!Number.isNaN(num) && num > seq) seq = num;
+        const comp = createRowComponent(id, seq, it.url, {
+          onDelete: handleFor('onDelete'),
+          onCancel: handleFor('onCancel'),
+          onPause: handleFor('onPause'),
+          onResume: handleFor('onResume'),
+          onRetry: handleFor('onRetry'),
+        });
+        rows.set(id, comp);
+        container.appendChild(comp.root);
+
+        let st = it.taskStatus || '';
+        if (backendTaskStates[id]) {
+          st = backendTaskStates[id];
+        } else if (st === 'running' || st === 'queued') {
+          st = 'paused';
+        }
+        comp.setTaskStatusState(st);
+        comp.updateTaskInfo({ percent: it.percent, sizeText: it.sizeText || '' });
+        void idx;
+      });
+    },
+    getSnapshot() {
+      return Array.from(rows.values()).map((comp) => comp.getSnapshot());
     },
     removeRow(id) {
       const comp = rows.get(id);

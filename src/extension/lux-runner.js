@@ -134,6 +134,9 @@ export class LuxRunner {
   }
 
   postItemStatus(id, status, percent, info = {}) {
+    for (const t of this.activeTasks) {
+      if (t.id === String(id)) t.status = status;
+    }
     this.post({
       type: 'itemStatus',
       id,
@@ -167,6 +170,22 @@ export class LuxRunner {
   /** 是否有正在下载中的子进程 */
   isDownloadingNow() {
     return this.runningIds.size > 0;
+  }
+
+  /** 返回后端当前仍在运行或排队的任务真实状态 { [id]: status } */
+  getActiveTaskStates() {
+    const map = {};
+    for (const t of this.activeTasks) map[t.id] = t.status;
+    return map;
+  }
+
+  /** 扩展停用时调用：暂停所有任务并杀进程树保留 .download 供下次断点续传 */
+  pauseAll() {
+    for (const t of this.activeTasks) {
+      t.paused = true;
+      if (t.activeChild && t.activeChild.pid) killProcessTree(t.activeChild.pid);
+      this.postItemStatus(t.id, 'paused');
+    }
   }
 
   /** 取消队列里全部未完成任务（排队中的直接跳过，运行中的杀进程树） */
@@ -209,7 +228,7 @@ export class LuxRunner {
 
   /** 单条任务入全局串行队列（唯一执行入口） */
   enqueueOne(id, url, dir, cookie, label = '') {
-    const task = { id: String(id), cancelled: false, paused: false, started: false, activeChild: null };
+    const task = { id: String(id), status: 'queued', cancelled: false, paused: false, started: false, activeChild: null };
     this.activeTasks.add(task);
     this.pushBusyState();
     // 排队中先给 queued 状态（显示排队中而非下载 loading），真正轮到执行时 runSingle 才推 running
@@ -226,6 +245,7 @@ export class LuxRunner {
           return 'paused';
         }
         task.started = true;
+        task.status = 'running';
         this.runningIds.add(task.id);
         try {
           return await this.runSingle(task.id, url, dir, cookie, label, task);

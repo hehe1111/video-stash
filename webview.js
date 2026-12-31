@@ -111,6 +111,29 @@ const rowCallbacks = {
 
 const linkList = createLinkList($('linksContainer'), rowCallbacks);
 
+// 首次 render 之前先从持久化快照恢复上次队列（避免空队列快照覆盖磁盘记录）
+let queueReadyToPersist = false;
+let persistTimer = null;
+
+function persistQueueNow() {
+  if (!queueReadyToPersist) return;
+  send({ type: 'saveQueueSnapshot', items: linkList.getSnapshot() });
+}
+
+function schedulePersistQueue() {
+  if (!queueReadyToPersist || persistTimer) return;
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    persistQueueNow();
+  }, 1000);
+}
+
+if (Array.isArray(INIT.queueSnapshot) && INIT.queueSnapshot.length > 0) {
+  linkList.restoreRows(INIT.queueSnapshot, INIT.backendTaskStates || {});
+}
+queueReadyToPersist = true;
+window.addEventListener('beforeunload', persistQueueNow);
+
 // ---------- 声明式统一渲染函数：state -> 所有组件 ----------
 function render() {
   const locked = isLocked(state);
@@ -184,6 +207,11 @@ function render() {
   $('emptyQueueTip').style.display = rowIds.length === 0 ? 'block' : 'none';
   $('queueCountLabel').textContent = rowIds.length + ' 个任务';
   $('clearQueueBtn').disabled = rowIds.length === 0;
+
+  // 存在已暂停（含上次未下完恢复为暂停）的任务时显示「继续未完成任务」按钮
+  const pausedIds = linkList.getRowsData().filter((r) => r.taskStatus === 'paused').map((r) => r.id);
+  $('resumeAllPausedBtn').style.display = pausedIds.length > 0 ? 'inline-flex' : 'none';
+  schedulePersistQueue();
 }
 
 function setState(patch) {
@@ -226,6 +254,10 @@ const COMMAND_BINDINGS = [
   }],
   ['addLinkBtn', 'click', () => {
     addFromQuickInput();
+  }],
+  ['resumeAllPausedBtn', 'click', () => {
+    const pausedIds = linkList.getRowsData().filter((r) => r.taskStatus === 'paused').map((r) => r.id);
+    pausedIds.forEach((id) => rowCallbacks.onResume(id));
   }],
   ['clearQueueBtn', 'click', () => {
     if (linkList.getRowIds().length === 0) return;

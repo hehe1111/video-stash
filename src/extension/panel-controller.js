@@ -24,7 +24,16 @@ export class PanelController {
       this.post({ type: 'cdpStatus', text, ok });
     };
 
-    this.luxRunner = new LuxRunner({ post: this.post, getLuxBin });
+    // 队列快照：内存实时同步后端 itemStatus 状态，磁盘写盘做节流；扩展停用时立即落盘
+    this.lastQueueSnapshot = Array.isArray(context.workspaceState.get('queueSnapshot')) ? context.workspaceState.get('queueSnapshot') : [];
+    this.snapshotPersistTimer = null;
+    this.luxRunner = new LuxRunner({
+      post: (msg) => {
+        this.syncSnapshotFromRunnerMsg(msg);
+        this.post(msg);
+      },
+      getLuxBin,
+    });
     this.cdpLogin = new CdpLoginService({
       context,
       post: this.post,
@@ -37,6 +46,36 @@ export class PanelController {
 
   dispose() {
     this.cdpLogin.dispose();
+    // 关闭 VS Code / 重载扩展时：暂停并终止子进程保留 .download，立即写最终快照
+    this.luxRunner.pauseAll();
+    this.persistQueueSnapshotNow(this.lastQueueSnapshot);
+    if (this.snapshotPersistTimer) {
+      clearTimeout(this.snapshotPersistTimer);
+      this.snapshotPersistTimer = null;
+    }
+  }
+
+  syncSnapshotFromRunnerMsg(msg) {
+    if (msg.type !== 'itemStatus' || !Array.isArray(this.lastQueueSnapshot)) return;
+    const item = this.lastQueueSnapshot.find((it) => it.id === msg.id);
+    if (!item) return;
+    item.taskStatus = msg.status;
+    if (typeof msg.percent === 'number') item.percent = msg.percent;
+    if (msg.sizeText) item.sizeText = msg.sizeText;
+    this.scheduleSnapshotPersist();
+  }
+
+  scheduleSnapshotPersist() {
+    if (this.snapshotPersistTimer) return;
+    this.snapshotPersistTimer = setTimeout(() => {
+      this.snapshotPersistTimer = null;
+      this.persistQueueSnapshotNow(this.lastQueueSnapshot);
+    }, 800);
+  }
+
+  persistQueueSnapshotNow(items) {
+    const copy = JSON.parse(JSON.stringify(items || []));
+    this.context.workspaceState.update('queueSnapshot', copy);
   }
 
   async pushSummary() {
@@ -110,6 +149,8 @@ export class PanelController {
         env: initialEnv,
         summary: initialSummary,
         dir: this.context.workspaceState.get('downloadDir', ''),
+        queueSnapshot: this.lastQueueSnapshot,
+        backendTaskStates: this.luxRunner.getActiveTaskStates(),
         version: (this.context.extension && this.context.extension.packageJSON && this.context.extension.packageJSON.version) || '',
         verifyLine: { text: '验证状态：尚未测试', tone: '' },
       };
@@ -176,6 +217,18 @@ export class PanelController {
       saveLeftWidth: async (msg) => {
         if (typeof msg.width === 'number' && msg.width >= 340) {
           await ctx.workspaceState.update('leftWidth', msg.width);
+        }
+      },
+      saveQueueSnapshot: async (msg) => {
+        if (Array.isArray(msg.items)) {
+          this.lastQueueSnapshot = msg.items.map((it) => ({
+            id: String(it.id),
+            url: String(it.url || ''),
+            taskStatus: String(it.taskStatus || ''),
+            percent: typeof it.percent === 'number' ? it.percent : null,
+            sizeText: String(it.sizeText || ''),
+          }));
+          this.scheduleSnapshotPersist();
         }
       },
       saveFontScale: async (msg) => {
