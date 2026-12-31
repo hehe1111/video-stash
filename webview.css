@@ -95,6 +95,7 @@ input.dir-input:disabled { opacity: 0.55; }
 .queue-head-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; white-space: nowrap; }
 .queue-head-right .desc { margin-left: 0; }
 .resume-all-btn { padding: 4px 10px; font-size: 12px; border-radius: 7px; color: #34d399; border-color: rgba(52,211,153,0.35); background: rgba(52,211,153,0.1); white-space: nowrap; }
+.pause-all-btn { padding: 4px 10px; font-size: 12px; border-radius: 7px; color: #38bdf8; border-color: rgba(56,189,248,0.3); background: rgba(56,189,248,0.07); white-space: nowrap; }
 .clear-queue-btn { padding: 4px 10px; font-size: 13px; border-radius: 7px; color: #adbac7; }
 .clear-queue-btn:not(:disabled):hover { color: #f87171; border-color: rgba(248,113,113,0.4); background: rgba(248,113,113,0.08); }
 

@@ -350,20 +350,21 @@ const PAGE_TEST_SCRIPT = `(async function() {
   await sleep(1150);
   results.snapshotPersistSent = Boolean(lastMsg('saveQueueSnapshot') && Array.isArray(lastMsg('saveQueueSnapshot').items));
 
-  // 批量「全部开始」「全部暂停」：未完成项入批量下载，活跃行可一键全部暂停
+  // 「全部开始」已移除，由「开始下载」统一下载/续传未完成任务；保留「全部暂停」批量暂停
+  window.__sendFromExt({ type: 'envStatus', env: { goInstalled: true, luxInstalled: true, goVersion: 'go1.23.1' } });
   window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'paused' });
   $('quickLinkInput').value = 'https://b23.tv/resume-second';
   $('addLinkBtn').click();
   const secondRow = document.querySelectorAll('.link-item')[1];
   const secondId = secondRow.dataset.rowId;
   window.__sendFromExt({ type: 'itemStatus', id: secondId, status: 'paused' });
-  const startAllBtn = $('startAllBtn');
-  const startEnabledBefore = !startAllBtn.disabled;
+  const startAllBtnRemoved = !$('startAllBtn');
+  const pauseAllDisabledWhenPausedOnly = $('pauseAllBtn').disabled === true;
   clearSent();
-  startAllBtn.click();
+  $('downloadBtn').click();
   const lastDl = lastMsg('download');
-  results.resumeAllPausedWorks = startEnabledBefore && Boolean(lastDl && lastDl.items.length === 2);
-  // 此时两行在本地已置为 queued（活跃中），点击「全部暂停」
+  results.resumeAllPausedWorks = startAllBtnRemoved && pauseAllDisabledWhenPausedOnly && Boolean(lastDl && lastDl.items.length === 2) && !$('pauseAllBtn').disabled;
+  // 点击「开始下载」后行处于下载中，点击「全部暂停」全部转为已暂停
   clearSent();
   $('pauseAllBtn').click();
   results.pauseAllBtnOk = Boolean(lastMsg('pauseAllDownloads')) && item0.querySelector('.pause-btn').textContent === '继续' && item0.querySelector('.pause-btn').disabled === false;
