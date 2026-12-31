@@ -2,7 +2,7 @@
   "name": "video-stash",
   "displayName": "VideoStash 视频下载",
   "description": "在 VS Code 中获取 Cookie 并调用本地下载工具保存视频",
-  "version": "0.15.9",
+  "version": "0.15.10",
   "publisher": "local",
   "type": "module",
   "engines": {

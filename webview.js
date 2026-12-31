@@ -243,7 +243,13 @@ for (const [id, eventName, handler] of COMMAND_BINDINGS) {
 function resizeQuickInput() {
   const el = $('quickLinkInput');
   el.style.height = '40px';
-  if (el.value) el.style.height = Math.max(40, Math.min(220, el.scrollHeight + 4)) + 'px';
+  if (el.value) {
+    const nextH = Math.max(40, Math.min(220, el.scrollHeight + 4));
+    el.style.height = nextH + 'px';
+    el.style.overflowY = el.scrollHeight + 4 > 220 ? 'auto' : 'hidden';
+  } else {
+    el.style.overflowY = 'hidden';
+  }
 }
 
 let dedupeHideTimer = null;
