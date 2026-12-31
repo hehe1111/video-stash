@@ -143,11 +143,16 @@ const PAGE_TEST_SCRIPT = `(async function() {
 
   // 6. 环境检测：recheck 立即 loading，envStatus 恢复
   clearSent();
+  const envCard = document.querySelector('.left-env-card');
+  const dlBtnBeforeRecheck = $('downloadBtn').disabled;
+  const envH0 = envCard.getBoundingClientRect().height;
   $('recheckEnvBtn').click();
+  const envH1 = envCard.getBoundingClientRect().height;
+  results.recheckNoLayoutJitter = envH0 === envH1 && $('downloadBtn').disabled === dlBtnBeforeRecheck;
   results.recheckImmediateLoading = $('recheckEnvBtn').disabled === true && $('stGo').textContent.includes('正在') && $('recheckLabel').textContent === '检测中…';
   results.recheckSentMsg = Boolean(lastMsg('recheckEnv'));
   window.__sendFromExt({ type: 'envStatus', env: { goInstalled: true, goVersion: 'go1.23.1', luxInstalled: true, luxVersion: 'v0.0.0' } });
-  results.envOkText = $('stGo').textContent.includes('go1.23.1') && $('stGo').className === 'ok' && $('recheckEnvBtn').disabled === false;
+  results.envOkText = $('stGo').textContent.includes('go1.23.1') && $('stGo').className === 'ok' && $('recheckEnvBtn').disabled === false && envCard.getBoundingClientRect().height === envH0;
 
   // 7. 目录选择：chooseDir 点击锁定与反馈、dirSelected、openDir、saveDir、清空目录禁用
   clearSent();

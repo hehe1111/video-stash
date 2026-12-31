@@ -145,8 +145,8 @@ function render() {
   $('stVerify').className = state.verifyLine.tone;
 
   // 运行环境状态行
-  goLine.render(state.envChecking ? { text: 'Go 环境：正在检测…', loading: true } : state.envGoLine);
-  luxLine.render(state.envChecking ? { text: 'Lux 工具：正在检测…', loading: true } : state.envLuxLine);
+  goLine.render(state.envChecking ? { text: '正在检测…', loading: true } : state.envGoLine);
+  luxLine.render(state.envChecking ? { text: '正在检测…', loading: true } : state.envLuxLine);
   $('recheckEnvBtn').disabled = state.envChecking;
   $('recheckSpin').style.display = state.envChecking ? 'inline-block' : 'none';
   $('recheckLabel').textContent = state.envChecking ? '检测中…' : '重新检测 ↻';
@@ -198,7 +198,8 @@ const COMMAND_BINDINGS = [
   ['copyLux', 'click', () => send({ type: 'copyLux' })],
   ['clearCookie', 'click', () => send({ type: 'clear' })],
   ['recheckEnvBtn', 'click', () => {
-    setState({ envOk: false, envChecking: true });
+    // 仅切换环境行 loading 显示，不清零 envOk，避免下载按钮闪禁用造成视觉跳动
+    setState({ envChecking: true });
     send({ type: 'recheckEnv' });
   }],
   ['openDirBtn', 'click', () => {

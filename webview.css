@@ -23,7 +23,7 @@ button { font-family: inherit; }
 .layout-grid { flex: 1 0 auto; min-height: 0; display: grid; grid-template-columns: 360px 1fr; column-gap: 18px; align-items: stretch; }
 .left-stack { display: flex; flex-direction: column; gap: 14px; align-self: start; }
 .card { background: linear-gradient(180deg, rgba(23,30,44,0.92), rgba(18,23,34,0.96)); border: 1px solid rgba(255,255,255,0.075); border-radius: 14px; padding: 15px 16px; }
-.card h3 { font-weight: 600; color: #adbac7; letter-spacing: 0.8px; font-size: 13px; margin: 0 0 12px; display: flex; align-items: center; justify-content: space-between; }
+.card h3 { font-weight: 600; color: #adbac7; letter-spacing: 0.8px; font-size: 13px; height: 24px; margin: 0 0 12px; display: flex; align-items: center; justify-content: space-between; }
 .queue-card { display: flex; flex-direction: column; min-height: 360px; max-height: calc(100vh - 86px); }
 
 /* 按钮通用 */
@@ -79,9 +79,10 @@ input.dir-input { width: 100%; height: 34px; padding: 6px 11px; background: rgba
 input.dir-input:disabled { opacity: 0.55; }
 
 /* 运行环境卡 */
-.kv-line { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 14px; color: #adbac7; }
-.kv-line:last-child { border-bottom: none; padding-bottom: 0; }
-.kv-line .mono, .kv-line span:last-child { font-family: Consolas, "Microsoft YaHei", monospace; font-size: 13.5px; display: inline-flex; align-items: center; }
+.kv-line { display: flex; justify-content: space-between; align-items: center; height: 36px; padding: 0; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 14px; color: #adbac7; }
+.kv-line:last-child { border-bottom: none; }
+.kv-line span:last-child { font-family: Consolas, "Microsoft YaHei", monospace; font-size: 13.5px; display: inline-flex; align-items: center; justify-content: flex-end; white-space: nowrap; flex-shrink: 0; min-width: 112px; }
+#recheckEnvBtn { min-width: 78px; justify-content: center; }
 .env-badge { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 5px; margin-right: 6px; flex-shrink: 0; font-family: inherit; font-weight: 700; font-size: 15px; line-height: 1; }
 .env-badge-ok { background: rgba(52,211,153,0.15); color: #34d399; }
 .env-badge-err { background: rgba(248,113,113,0.12); color: #f87171; }
