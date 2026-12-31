@@ -12,9 +12,13 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v14M5 11l7 7 7-7"/></svg>
       </div>
       <h1>VideoStash</h1>
-      <span class="sub">B 站高清视频下载 · Powered by Lux</span>
+      <span class="sub" id="siteSubtitle">B 站高清视频下载 · Powered by Lux</span>
     </div>
     <div class="top-right">
+      <div class="tabs platform-tabs" id="platformTabs" role="group" aria-label="切换下载平台">
+        <button type="button" class="tab-btn platform-tab-btn active" id="tabPlatformBili" data-platform="bilibili">B 站</button>
+        <button type="button" class="tab-btn platform-tab-btn" id="tabPlatformYt" data-platform="youtube">YouTube</button>
+      </div>
       <span class="ver-tag" id="versionTag"></span>
       <div class="font-ctrl" role="group" aria-label="调整字体大小">
         <button type="button" id="fontMinusBtn" class="font-btn font-btn-small" title="减小字体" aria-label="减小字体">A</button>
@@ -27,7 +31,7 @@
     <div class="left-stack">
       <div class="card left-cookie-card">
         <h3>Cookie 连接 <span id="cookieBadge" style="font-size:10px"></span></h3>
-        <div class="tabs">
+        <div class="tabs" id="cookieTabs">
           <button class="tab-btn active" id="tabBtnAuto" data-tab="auto">自动抓取 Cookie</button>
           <button class="tab-btn" id="tabBtnManual" data-tab="manual">手动粘贴 Cookie</button>
         </div>
@@ -56,7 +60,7 @@
         </div>
 
         <div class="tab-panel" id="panel-manual">
-          <p class="hint">粘贴完整 Cookie（F12 → Network → 请求头 Cookie，需含 SESSDATA），粘贴后自动保存并验证：</p>
+          <p class="hint" id="cookieManualHint">粘贴完整 Cookie（F12 → Network → 请求头 Cookie，需含 SESSDATA），粘贴后自动保存并验证：</p>
           <textarea id="cookieInput" placeholder="SESSDATA=xxx; bili_jct=xxx; DedeUserID=xxx; ..."></textarea>
         </div>
 
@@ -76,12 +80,17 @@
           <button id="chooseDir" class="btn" type="button"><span id="dirSpin" class="spinner" style="display:none"></span><span id="chooseDirLabel">选择保存目录</span></button>
           <button id="openDirBtn" class="btn" type="button" title="在系统资源管理器中打开保存目录" disabled>打开目录</button>
         </div>
+        <div id="proxyWrap" class="proxy-wrap" style="display:none">
+          <input type="text" id="proxyInput" class="dir-input" placeholder="代理端口（如 7890）或 http://127.0.0.1:7890，留空直连" spellcheck="false">
+          <div class="proxy-tip">已开 TUN/全局接管可留空；仅开系统代理时需填本地端口（yt-dlp 不会自动读系统代理）</div>
+        </div>
       </div>
 
       <div class="card left-env-card">
         <h3>运行环境 <button id="recheckEnvBtn" class="btn text-link" type="button" style="text-transform:none; letter-spacing:0"><span id="recheckSpin" class="spinner" style="display:none; width:10px; height:10px; margin-right:4px"></span><span id="recheckLabel">重新检测 ↻</span></button></h3>
-        <div class="kv-line"><span>Go 运行时</span><span id="stGo" class="mono"></span></div>
-        <div class="kv-line"><span>Lux 下载引擎</span><span id="stLux" class="mono"></span></div>
+        <div class="kv-line"><span id="envLabel1">Go 运行时</span><span id="stGo" class="mono"></span></div>
+        <div class="kv-line"><span id="envLabel2">Lux 下载引擎</span><span id="stLux" class="mono"></span></div>
+        <div class="kv-line" id="envRow3" style="display:none" title="YouTube 高清画质需要 ffmpeg 合并音视频；未安装时自动回退单文件画质"><span>FFmpeg 合并</span><span id="stFfmpeg" class="mono"></span></div>
       </div>
     </div>
 

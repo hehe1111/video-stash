@@ -57,8 +57,32 @@ export function isPasteCookieReady(text) {
   return v.length > 20 && v.includes('=');
 }
 
+/** YouTube 链接合法性：watch?v= / youtu.be / shorts / live，URL 内部不允许空白字符 */
+export function isValidYoutubeUrl(val) {
+  const v = (val || '').trim();
+  if (!v || /\s/.test(v)) return false;
+  try {
+    const u = new URL(v);
+    const host = u.hostname.toLowerCase();
+    if (host === 'youtu.be' || host === 'www.youtu.be') {
+      return /^\/[A-Za-z0-9_-]{6,20}(\/|$)/.test(u.pathname);
+    }
+    if (host === 'youtube.com' || host === 'www.youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') {
+      if (u.pathname === '/watch') return Boolean(u.searchParams.get('v'));
+      return /^\/(shorts|live|embed)\/[A-Za-z0-9_-]{6,20}(\/|$)/.test(u.pathname);
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function isValidUrlForPlatform(val, platform) {
+  return platform === 'youtube' ? isValidYoutubeUrl(val) : isValidBiliUrl(val);
+}
+
 export function computeLinksView(rows, opts) {
-  const { blurredId = null, envOk, busy } = opts;
+  const { envOk, busy, platform = 'bilibili' } = opts;
   const seen = new Set();
   let hasDuplicate = false;
 
@@ -72,9 +96,8 @@ export function computeLinksView(rows, opts) {
     let errorText = '';
     if (isDup) {
       errorText = '存在重复链接';
-    } else if (!isValidBiliUrl(val)) {
-      // 队列项为只读（只能从上方输入框添加），非法链接入队即标红提示，引导用户删除后重新添加
-      errorText = '非法 B 站视频链接';
+    } else if (!isValidUrlForPlatform(val, platform)) {
+      errorText = platform === 'youtube' ? '非法 YouTube 视频链接' : '非法 B 站视频链接';
     }
 
     return { id: row.id, value: row.value, errorText, errorShown: Boolean(errorText) };
@@ -85,7 +108,7 @@ export function computeLinksView(rows, opts) {
     !busy &&
     views.length > 0 &&
     !hasDuplicate &&
-    rows.every((r) => isValidBiliUrl(r.value));
+    rows.every((r) => isValidUrlForPlatform(r.value, platform));
 
   return { views, canDownload, hasDuplicate };
 }
@@ -118,9 +141,37 @@ export function formatEnvLuxLine(env) {
     : { text: '未安装', tone: 'err' };
 }
 
+export function formatEnvRow1(platform, env) {
+  if (platform !== 'youtube') return formatEnvGoLine(env);
+  return env && env.pythonInstalled
+    ? { text: (env.pythonVersion || '已安装'), tone: 'ok' }
+    : { text: '未安装', tone: 'err' };
+}
+
+export function formatEnvRow2(platform, env) {
+  if (platform !== 'youtube') return formatEnvLuxLine(env);
+  return env && env.ytDlpInstalled
+    ? { text: (env.ytDlpVersion || '已安装'), tone: 'ok' }
+    : { text: '未安装', tone: 'err' };
+}
+
+export function formatEnvFfmpegLine(env) {
+  return env && env.ffmpegInstalled
+    ? { text: (env.ffmpegVersion ? `已安装 (${env.ffmpegVersion})` : '已安装'), tone: 'ok' }
+    : { text: '未安装', tone: 'err' };
+}
+
+export function formatEnvOk(platform, env) {
+  if (!env) return false;
+  return platform === 'youtube' ? Boolean(env.pythonInstalled && env.ytDlpInstalled) : Boolean(env.goInstalled && env.luxInstalled);
+}
+
 export function formatVerifyResultText(msg) {
   if (msg.error) return { text: msg.error, tone: 'err' };
-  const d = msg.data;
+  const d = msg.data || {};
+  if (d.platform === 'youtube') {
+    return { text: (d.ok ? '✅ YouTube 验证通过\n' : '⚠ YouTube 验证提示\n') + (d.detail || ''), tone: d.ok ? 'ok' : 'err' };
+  }
   const ok = d.code === 0 && d.data && d.data.isLogin;
   const prefix = ok
     ? '✅ 登录有效！用户: ' + d.data.uname + ' (mid=' + d.data.mid + ')\\n'

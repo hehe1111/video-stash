@@ -1,54 +1,116 @@
 import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import * as vscode from 'vscode';
-import { checkLocalEnvSync, checkLocalEnvAsync, getLuxBin } from './env-check.js';
-import { createCookieStore, summarizeCookie, verifyCookie, BILI_URL } from './cookie-store.js';
+import {
+  checkLocalEnvSync, checkLocalEnvAsync, getLuxBin,
+  checkYoutubeEnvSync, checkYoutubeEnvAsync, getCachedYoutubeEnv, getYtDlpRunSpec,
+} from './env-check.js';
+import { createCookieStore } from './cookie-store.js';
 import { CdpLoginService } from './cdp-login.js';
-import { LuxRunner } from './lux-runner.js';
+import { DownloadRunner } from './download-runner.js';
+import { createLuxAdapter } from './adapters/lux-adapter.js';
+import { createYtdlpAdapter, normalizeProxy } from './adapters/ytdlp-adapter.js';
 import { renderPanelHtml } from './html-template.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Webview 面板生命周期与前后端消息协调（消息处理器映射表替代大 switch） */
+function normalizePlatform(p) {
+  return p === 'youtube' ? 'youtube' : 'bilibili';
+}
+
+/** Webview 面板生命周期与前后端消息协调（消息处理器映射表替代大 switch；双平台上下文隔离） */
 export class PanelController {
   constructor(context) {
     this.context = context;
     this.panel = null;
-    this.cookieStore = createCookieStore(context.secrets);
-    this.verifyState = { tested: false };
+    this.platform = normalizePlatform(context.workspaceState.get('activePlatform', 'bilibili'));
+
+    this.adapters = {
+      bilibili: createLuxAdapter({ getLuxBin }),
+      youtube: createYtdlpAdapter({ getBinSpec: getYtDlpRunSpec, getEnvInfo: getCachedYoutubeEnv }),
+    };
+    this.cookieStores = {
+      bilibili: createCookieStore(context.secrets, this.adapters.bilibili.secretKey),
+      youtube: createCookieStore(context.secrets, this.adapters.youtube.secretKey),
+    };
+    this.verifyStates = {
+      bilibili: { tested: false },
+      youtube: { tested: false },
+    };
 
     this.post = (msg) => {
       this.panel?.webview.postMessage(msg);
     };
     this.postCdpStatus = (text, ok = false) => {
-      this.post({ type: 'cdpStatus', text, ok });
+      this.post({ type: 'cdpStatus', platform: this.platform, text, ok });
     };
 
-    // 队列快照：内存实时同步后端 itemStatus 状态，磁盘写盘做节流；扩展停用时立即落盘
-    this.lastQueueSnapshot = Array.isArray(context.workspaceState.get('queueSnapshot')) ? context.workspaceState.get('queueSnapshot') : [];
+    // 各平台独立队列快照：后端实时同步运行中 itemStatus，前端节流保存增删改
+    const storedSnapshots = context.workspaceState.get('queueSnapshots') || {};
+    const legacyBili = context.workspaceState.get('queueSnapshot');
+    this.queueSnapshots = {
+      bilibili: Array.isArray(storedSnapshots.bilibili) ? storedSnapshots.bilibili : (Array.isArray(legacyBili) ? legacyBili : []),
+      youtube: Array.isArray(storedSnapshots.youtube) ? storedSnapshots.youtube : [],
+    };
     this.snapshotPersistTimer = null;
-    this.luxRunner = new LuxRunner({
+
+    this.luxRunner = new DownloadRunner({
       post: (msg) => {
         this.syncSnapshotFromRunnerMsg(msg);
         this.post(msg);
       },
-      getLuxBin,
+      getAdapter: (p) => this.adapters[normalizePlatform(p)],
     });
+
     this.cdpLogin = new CdpLoginService({
       context,
       post: this.post,
       postCdpStatus: this.postCdpStatus,
-      saveAndVerify: (cookie) => this.saveAndVerify(cookie),
+      saveAndVerify: (cookie) => this.saveAndVerify(cookie, this.platform),
+      getSite: () => this.adapters[this.platform],
     });
 
     this.messageHandlers = this.createMessageHandlers();
   }
 
+  get cookieStore() {
+    return this.cookieStores[this.platform];
+  }
+
+  get verifyState() {
+    return this.verifyStates[this.platform];
+  }
+
+  set verifyState(v) {
+    this.verifyStates[this.platform] = v;
+  }
+
+  get lastQueueSnapshot() {
+    return this.queueSnapshots[this.platform];
+  }
+
+  getDir(p = this.platform) {
+    const key = p === 'youtube' ? 'downloadDir_youtube' : 'downloadDir';
+    return this.context.workspaceState.get(key, '') || (p === 'bilibili' ? this.context.workspaceState.get('downloadDir', '') : '');
+  }
+
+  getProxy(p = this.platform) {
+    return p === 'youtube' ? String(this.context.workspaceState.get('youtubeProxy', '') || '') : '';
+  }
+
+  checkEnvSyncFor(p = this.platform) {
+    return p === 'youtube' ? checkYoutubeEnvSync() : checkLocalEnvSync();
+  }
+
+  checkEnvAsyncFor(p = this.platform) {
+    return p === 'youtube' ? checkYoutubeEnvAsync() : checkLocalEnvAsync();
+  }
+
   dispose() {
     this.cdpLogin.dispose();
-    // 关闭 VS Code / 重载扩展时：暂停并终止子进程保留 .download，立即写最终快照
+    // 关闭 VS Code / 重载扩展时：暂停并终止子进程保留 .download/.part，立即写最终快照
     this.luxRunner.pauseAll();
-    this.persistQueueSnapshotNow(this.lastQueueSnapshot);
+    this.persistQueueSnapshotNow();
     if (this.snapshotPersistTimer) {
       clearTimeout(this.snapshotPersistTimer);
       this.snapshotPersistTimer = null;
@@ -56,8 +118,11 @@ export class PanelController {
   }
 
   syncSnapshotFromRunnerMsg(msg) {
-    if (msg.type !== 'itemStatus' || !Array.isArray(this.lastQueueSnapshot)) return;
-    const item = this.lastQueueSnapshot.find((it) => it.id === msg.id);
+    if (msg.type !== 'itemStatus') return;
+    const p = msg.platform ? normalizePlatform(msg.platform) : this.platform;
+    const list = this.queueSnapshots[p];
+    if (!Array.isArray(list)) return;
+    const item = list.find((it) => it.id === msg.id);
     if (!item) return;
     item.taskStatus = msg.status;
     if (typeof msg.percent === 'number') item.percent = msg.percent;
@@ -69,40 +134,46 @@ export class PanelController {
     if (this.snapshotPersistTimer) return;
     this.snapshotPersistTimer = setTimeout(() => {
       this.snapshotPersistTimer = null;
-      this.persistQueueSnapshotNow(this.lastQueueSnapshot);
+      this.persistQueueSnapshotNow();
     }, 800);
   }
 
-  persistQueueSnapshotNow(items) {
-    const copy = JSON.parse(JSON.stringify(items || []));
-    this.context.workspaceState.update('queueSnapshot', copy);
+  persistQueueSnapshotNow() {
+    const copy = JSON.parse(JSON.stringify(this.queueSnapshots));
+    this.context.workspaceState.update('queueSnapshots', copy);
+    // 兼容旧字段（仅 B 站）
+    this.context.workspaceState.update('queueSnapshot', copy.bilibili || []);
   }
 
-  async pushSummary() {
-    const raw = await this.cookieStore.getRaw();
-    this.post({ type: 'summary', summary: summarizeCookie(raw), verify: this.verifyState });
+  async pushSummary(p = this.platform) {
+    const platform = normalizePlatform(p);
+    const raw = await this.cookieStores[platform].getRaw();
+    const summary = this.adapters[platform].summarizeCookie(raw);
+    this.post({ type: 'summary', platform, summary, verify: this.verifyStates[platform] });
   }
 
-  async runVerify(cookie) {
+  async runVerify(cookie, p = this.platform) {
+    const platform = normalizePlatform(p);
+    const adapter = this.adapters[platform];
     try {
-      const data = await verifyCookie(cookie);
-      this.post({ type: 'verifyResult', data });
-      const ok = Boolean(data && data.code === 0 && data.data && data.data.isLogin);
-      this.verifyState = { tested: true, ok, uname: ok && data.data ? data.data.uname : '' };
-      await this.pushSummary();
-      return ok;
+      const { ok, data } = await adapter.verifyCookie(cookie, { proxy: normalizeProxy(this.getProxy(platform)) });
+      this.post({ type: 'verifyResult', platform, data });
+      this.verifyStates[platform] = { tested: true, ok: Boolean(ok) };
+      await this.pushSummary(platform);
+      return Boolean(ok);
     } catch (err) {
-      this.post({ type: 'verifyResult', error: '请求失败: ' + (err instanceof Error ? err.message : String(err)) });
-      this.verifyState = { tested: true, ok: false, uname: '' };
-      await this.pushSummary();
+      this.post({ type: 'verifyResult', platform, error: '请求失败: ' + (err instanceof Error ? err.message : String(err)) });
+      this.verifyStates[platform] = { tested: true, ok: false };
+      await this.pushSummary(platform);
       return false;
     }
   }
 
-  async saveAndVerify(cookie) {
-    await this.cookieStore.saveRaw(cookie);
-    await this.pushSummary();
-    return this.runVerify(cookie.trim());
+  async saveAndVerify(cookie, p = this.platform) {
+    const platform = normalizePlatform(p);
+    await this.cookieStores[platform].saveRaw(cookie);
+    await this.pushSummary(platform);
+    return this.runVerify(cookie.trim(), platform);
   }
 
   async open() {
@@ -134,22 +205,46 @@ export class PanelController {
     await this.renderInitialHtml();
   }
 
+  async buildPlatformInitData(p) {
+    const adapter = this.adapters[p];
+    let env;
+    if (p === 'youtube') {
+      // 首屏未缓存时不为 YouTube 做同步阻塞检测（切到 YouTube 时 switchPlatform 会即时检测）
+      env = getCachedYoutubeEnv();
+    } else {
+      env = checkLocalEnvSync();
+    }
+    const rawCookie = await this.cookieStores[p].getRaw();
+    return {
+      platform: p,
+      env,
+      envOk: adapter.isEnvOk(env),
+      summary: adapter.summarizeCookie(rawCookie),
+      verify: this.verifyStates[p],
+      dir: this.getDir(p),
+      proxy: this.getProxy(p),
+      queueSnapshot: this.queueSnapshots[p] || [],
+    };
+  }
+
   renderInitialHtml() {
-    const initialEnv = checkLocalEnvSync();
-    return this.cookieStore.getRaw().then((rawCookie) => {
-      const initialSummary = summarizeCookie(rawCookie);
+    return Promise.all([this.buildPlatformInitData('bilibili'), this.buildPlatformInitData('youtube')]).then(([bili, yt]) => {
+      const active = this.platform === 'youtube' ? yt : bili;
       const assetUris = {
         cssUri: this.panel.webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'webview.css')),
         entryScriptUri: this.panel.webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'webview.js')),
       };
       const initData = {
+        platform: active.platform,
         leftWidth: this.context.workspaceState.get('leftWidth', 580),
         fontScale: this.context.workspaceState.get('fontScale', 1.0),
-        envOk: Boolean(initialEnv.goInstalled && initialEnv.luxInstalled),
-        env: initialEnv,
-        summary: initialSummary,
-        dir: this.context.workspaceState.get('downloadDir', ''),
-        queueSnapshot: this.lastQueueSnapshot,
+        envOk: active.envOk,
+        env: active.env,
+        summary: active.summary,
+        dir: active.dir,
+        proxy: active.proxy,
+        queueSnapshot: active.queueSnapshot,
+        platformData: { bilibili: bili, youtube: yt },
         backendTaskStates: this.luxRunner.getActiveTaskStates(),
         version: (this.context.extension && this.context.extension.packageJSON && this.context.extension.packageJSON.version) || '',
         verifyLine: { text: '验证状态：尚未测试', tone: '' },
@@ -165,49 +260,91 @@ export class PanelController {
 
   createMessageHandlers() {
     const ctx = this.context;
-    const store = this.cookieStore;
 
-    // 重试与暂停后继续共用：重新入全局串行队列执行，命中 .download 自动断点续传
+    // 重试与暂停后继续共用：按平台入同一个全局串行队列执行，命中断点临时文件自动续传
     const runSingleAgain = async (msg) => {
-      const env = checkLocalEnvSync();
-      if (!env.goInstalled || !env.luxInstalled) {
-        vscode.window.showWarningMessage('本机缺少 Go 或 Lux，无法下载');
-        this.post({ type: 'itemStatus', id: msg.id, status: 'error' });
+      const platform = normalizePlatform(msg.platform || this.platform);
+      const adapter = this.adapters[platform];
+      const env = this.checkEnvSyncFor(platform);
+      this.post({ type: 'envStatus', platform, env });
+      if (!adapter.isEnvOk(env)) {
+        vscode.window.showWarningMessage(adapter.envMissingMessage);
+        this.post({ type: 'itemStatus', platform, id: msg.id, status: 'error' });
         return;
       }
-      const cookie = await store.getRaw();
+      const cookie = await this.cookieStores[platform].getRaw();
       const dir = String(msg.dir || '').trim();
       const url = String(msg.url || '').trim();
       if (!cookie || !dir || !url || !msg.id) {
-        this.post({ type: 'itemStatus', id: msg.id, status: 'error' });
+        this.post({ type: 'itemStatus', platform, id: msg.id, status: 'error' });
         return;
       }
-      await this.luxRunner.runRetry(String(msg.id), url, dir, cookie);
+      const proxy = platform === 'youtube' ? normalizeProxy(msg.proxy !== undefined ? msg.proxy : this.getProxy('youtube')) : '';
+      await this.luxRunner.runRetry(String(msg.id), url, dir, cookie, { platform, proxy });
     };
 
     return {
-      ready: async () => {
-        this.post({ type: 'envStatus', env: checkLocalEnvSync() });
-        await this.pushSummary();
+      ready: async (msg) => {
+        const platform = msg.platform ? normalizePlatform(msg.platform) : this.platform;
+        this.post({ type: 'envStatus', platform, env: this.checkEnvSyncFor(platform) });
+        await this.pushSummary(platform);
         if (await this.cdpLogin.isAlive()) {
           this.postCdpStatus('检测到有受控 Chrome 已在运行（可直接点「立即手动抓一次 Cookie」）');
         }
       },
+      switchPlatform: async (msg) => {
+        const next = normalizePlatform(msg.platform);
+        // 后端兜底保护：有运行中或排队任务时拒绝切换
+        if (this.luxRunner.isBusy()) {
+          this.post({ type: 'platformSwitchRejected', platform: this.platform });
+          return;
+        }
+        const prev = this.platform;
+        if (prev !== next) {
+          if (Array.isArray(msg.currentItems)) {
+            this.queueSnapshots[prev] = msg.currentItems.map((it) => ({
+              id: String(it.id),
+              url: String(it.url || ''),
+              taskStatus: String(it.taskStatus || ''),
+              percent: typeof it.percent === 'number' ? it.percent : null,
+              sizeText: String(it.sizeText || ''),
+            }));
+          }
+          this.persistQueueSnapshotNow();
+        }
+        this.platform = next;
+        await ctx.workspaceState.update('activePlatform', next);
+        this.cdpLogin.stopPolling();
+
+        const adapter = this.adapters[next];
+        const env = this.checkEnvSyncFor(next);
+        const rawCookie = await this.cookieStores[next].getRaw();
+        this.post({
+          type: 'platformSwitched',
+          platform: next,
+          env,
+          envOk: adapter.isEnvOk(env),
+          summary: adapter.summarizeCookie(rawCookie),
+          verify: this.verifyStates[next],
+          dir: this.getDir(next),
+          proxy: this.getProxy(next),
+        });
+      },
       openBilibili: async () => {
-        await vscode.env.openExternal(vscode.Uri.parse(BILI_URL));
+        await vscode.env.openExternal(vscode.Uri.parse(this.adapters[this.platform].homeUrl));
       },
       launchCdp: async () => {
         await this.cdpLogin.openOrReuseAndEnsureLogin();
       },
       fetchNow: async () => {
-        // 先清除本地已存 Cookie 再重新抓取，完成后统一回执通知前端关闭 loading
-        await this.cookieStore.clear();
-        this.verifyState = { tested: false };
-        await this.pushSummary();
+        const p = this.platform;
+        await this.cookieStores[p].clear();
+        this.verifyStates[p] = { tested: false };
+        await this.pushSummary(p);
         try {
           await this.cdpLogin.grabOnce(false);
         } finally {
-          this.post({ type: 'fetchCookieDone' });
+          this.post({ type: 'fetchCookieDone', platform: p });
         }
       },
       stopPoll: async () => {
@@ -220,8 +357,9 @@ export class PanelController {
         }
       },
       saveQueueSnapshot: async (msg) => {
+        const p = msg.platform ? normalizePlatform(msg.platform) : this.platform;
         if (Array.isArray(msg.items)) {
-          this.lastQueueSnapshot = msg.items.map((it) => ({
+          this.queueSnapshots[p] = msg.items.map((it) => ({
             id: String(it.id),
             url: String(it.url || ''),
             taskStatus: String(it.taskStatus || ''),
@@ -236,12 +374,17 @@ export class PanelController {
           await ctx.workspaceState.update('fontScale', msg.scale);
         }
       },
+      saveProxy: async (msg) => {
+        if (typeof msg.proxy === 'string') {
+          await ctx.workspaceState.update('youtubeProxy', msg.proxy.trim());
+        }
+      },
       chooseDir: async (msg) => {
         try {
-          this.post({ type: 'dirChoosing' });
+          this.post({ type: 'dirChoosing', platform: this.platform });
           this.postCdpStatus('后端已收到选择目录请求，正在弹出系统目录窗口…（若未看到，请按 Alt+Tab 检查窗口后方）');
           await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
-          const currentDir = msg.currentDir || ctx.workspaceState.get('downloadDir', '');
+          const currentDir = msg.currentDir || this.getDir(this.platform);
           const options = {
             title: '选择视频保存目录',
             canSelectFiles: false,
@@ -252,19 +395,22 @@ export class PanelController {
           const pickedDir = await vscode.window.showOpenDialog(options);
           if (pickedDir && pickedDir[0]) {
             const dir = pickedDir[0].fsPath;
-            await ctx.workspaceState.update('downloadDir', dir);
-            this.post({ type: 'dirSelected', dir });
-            this.post({ type: 'dirChooseDone', ok: true, message: '已选择保存目录：' + dir });
+            const key = this.platform === 'youtube' ? 'downloadDir_youtube' : 'downloadDir';
+            await ctx.workspaceState.update(key, dir);
+            this.post({ type: 'dirSelected', platform: this.platform, dir });
+            this.post({ type: 'dirChooseDone', platform: this.platform, ok: true, message: '已选择保存目录：' + dir });
           } else {
-            this.post({ type: 'dirChooseDone', ok: false, message: '已取消目录选择' });
+            this.post({ type: 'dirChooseDone', platform: this.platform, ok: false, message: '已取消目录选择' });
           }
         } catch (err) {
-          this.post({ type: 'dirChooseDone', ok: false, message: '打开目录选择框失败：' + (err && err.message ? err.message : String(err)) });
+          this.post({ type: 'dirChooseDone', platform: this.platform, ok: false, message: '打开目录选择框失败：' + (err && err.message ? err.message : String(err)) });
           vscode.window.showErrorMessage('打开目录选择框失败：' + (err && err.message ? err.message : String(err)));
         }
       },
       saveDir: async (msg) => {
-        await ctx.workspaceState.update('downloadDir', msg.dir || '');
+        const p = msg.platform ? normalizePlatform(msg.platform) : this.platform;
+        const key = p === 'youtube' ? 'downloadDir_youtube' : 'downloadDir';
+        await ctx.workspaceState.update(key, msg.dir || '');
       },
       openDir: async (msg) => {
         const dir = String(msg.dir || '').trim();
@@ -287,7 +433,6 @@ export class PanelController {
         }
       },
       requestClearQueue: async () => {
-        // 有正在下载中的任务时先二次确认，确认后连同后台下载一起终止并清空
         if (this.luxRunner.isDownloadingNow()) {
           const pick = await vscode.window.showWarningMessage(
             '当前有任务正在下载中。清空队列将同时终止正在下载的任务，确定清空全部队列吗？',
@@ -297,42 +442,54 @@ export class PanelController {
           if (pick !== '清空并终止') return;
         }
         this.luxRunner.cancelAll();
-        this.post({ type: 'queueCleared' });
+        this.queueSnapshots[this.platform] = [];
+        this.persistQueueSnapshotNow();
+        this.post({ type: 'queueCleared', platform: this.platform });
       },
       cancelDownload: async (msg) => {
         if (this.luxRunner.cancel(msg.id)) {
           this.postCdpStatus('已发送终止指令，正在停止对应下载进程…');
         }
       },
-      recheckEnv: async () => {
-        this.post({ type: 'envChecking' });
-        const [env] = await Promise.all([checkLocalEnvAsync(), sleep(500)]);
-        this.post({ type: 'envStatus', env });
+      recheckEnv: async (msg) => {
+        const p = msg.platform ? normalizePlatform(msg.platform) : this.platform;
+        this.post({ type: 'envChecking', platform: p });
+        const [env] = await Promise.all([this.checkEnvAsyncFor(p), sleep(500)]);
+        this.post({ type: 'envStatus', platform: p, env });
       },
       download: async (msg) => {
-        const env = checkLocalEnvSync();
-        this.post({ type: 'envStatus', env });
+        const platform = normalizePlatform(msg.platform || this.platform);
+        const adapter = this.adapters[platform];
+        const env = this.checkEnvSyncFor(platform);
+        this.post({ type: 'envStatus', platform, env });
         const items = Array.isArray(msg.items) ? msg.items.filter((it) => it && it.id && it.url) : [];
-        if (!env.goInstalled || !env.luxInstalled) {
-          items.forEach((it) => this.post({ type: 'itemStatus', id: it.id, status: 'none' }));
-          vscode.window.showWarningMessage('本机缺少 Go 或 Lux，请先安装后再下载');
-          this.post({ type: 'downloadEnd', successCount: 0, failCount: 0 });
+        if (!adapter.isEnvOk(env)) {
+          items.forEach((it) => this.post({ type: 'itemStatus', platform, id: it.id, status: 'none' }));
+          vscode.window.showWarningMessage(adapter.envMissingMessage);
+          this.post({ type: 'downloadEnd', platform, successCount: 0, failCount: 0 });
           return;
         }
-        const cookie = await store.getRaw();
+        const cookie = await this.cookieStores[platform].getRaw();
         const dir = String(msg.dir || '').trim();
         if (!cookie) {
           vscode.window.showWarningMessage('尚未保存 Cookie，请先在上方获取 Cookie');
-          this.post({ type: 'downloadEnd', successCount: 0, failCount: 0 });
+          this.post({ type: 'downloadEnd', platform, successCount: 0, failCount: 0 });
           return;
         }
         if (!dir || items.length === 0) {
-          this.post({ type: 'downloadEnd', successCount: 0, failCount: 0 });
+          this.post({ type: 'downloadEnd', platform, successCount: 0, failCount: 0 });
           return;
         }
-        await ctx.workspaceState.update('downloadDir', dir);
-        this.postCdpStatus(`开始下载 ${items.length} 个视频，输出目录：${dir}`, true);
-        await this.luxRunner.runBatch(items, dir, cookie);
+        const dirKey = platform === 'youtube' ? 'downloadDir_youtube' : 'downloadDir';
+        await ctx.workspaceState.update(dirKey, dir);
+        let proxy = '';
+        if (platform === 'youtube') {
+          const rawProxyInput = msg.proxy !== undefined ? String(msg.proxy) : this.getProxy('youtube');
+          if (msg.proxy !== undefined) await ctx.workspaceState.update('youtubeProxy', rawProxyInput.trim());
+          proxy = normalizeProxy(rawProxyInput);
+        }
+        this.postCdpStatus(`开始下载 ${items.length} 个 ${adapter.label} 视频，输出目录：${dir}`, true);
+        await this.luxRunner.runBatch(items, dir, cookie, { platform, proxy });
       },
       pauseAllDownloads: async () => {
         this.luxRunner.pauseAll();
@@ -345,8 +502,9 @@ export class PanelController {
       retryOne: runSingleAgain,
       resumeDownload: runSingleAgain,
       importCookieFile: async () => {
+        const p = this.platform;
         const picked = await vscode.window.showOpenDialog({
-          title: '选择之前保存的 Cookie 文件（纯文本，一行 Cookie 字符串）',
+          title: `选择之前保存的 ${this.adapters[p].label} Cookie 文件（纯文本，一行 Cookie 字符串）`,
           canSelectMany: false,
           filters: { '文本文件': ['txt'] },
         });
@@ -356,36 +514,44 @@ export class PanelController {
           vscode.window.showWarningMessage('文件内容不像有效的 Cookie 字符串');
           return;
         }
-        const ok = await this.saveAndVerify(raw);
+        const ok = await this.saveAndVerify(raw, p);
         this.postCdpStatus(ok
-          ? '✅ 已从文件导入 Cookie 并验证登录有效，已存入 SecretStorage。以后浏览器掉登录会自动用它恢复。'
-          : '已从文件导入并保存 Cookie，但 B 站验证未通过（可能已过期，请重新获取）', ok);
+          ? `✅ 已从文件导入 ${this.adapters[p].label} Cookie 并验证登录有效，已存入 SecretStorage。`
+          : `已从文件导入并保存 Cookie，但 ${this.adapters[p].label} 验证未通过（可能已过期或需代理），仍可尝试下载`, ok);
       },
       saveAndVerify: async (msg) => {
-        await this.saveAndVerify(msg.cookie);
+        await this.saveAndVerify(msg.cookie, msg.platform || this.platform);
       },
       verifySaved: async () => {
-        const raw = await store.getRaw();
+        const p = this.platform;
+        const raw = await this.cookieStores[p].getRaw();
         if (!raw) {
-          this.post({ type: 'verifyResult', error: '还没有保存 Cookie' });
+          this.post({ type: 'verifyResult', platform: p, error: '还没有保存 Cookie' });
           return;
         }
-        await this.runVerify(raw);
+        await this.runVerify(raw, p);
       },
       copyLux: async () => {
-        const raw = await store.getRaw();
+        const p = this.platform;
+        const raw = await this.cookieStores[p].getRaw();
         if (!raw) {
           vscode.window.showWarningMessage('尚未保存 Cookie');
           return;
         }
-        await vscode.env.clipboard.writeText(`lux -c "${raw}"`);
-        vscode.window.showInformationMessage('已复制 lux -c "<cookie>" 命令到剪贴板');
+        if (p === 'youtube') {
+          await vscode.env.clipboard.writeText(raw);
+          vscode.window.showInformationMessage('已复制 YouTube Cookie 文本到剪贴板');
+        } else {
+          await vscode.env.clipboard.writeText(`lux -c "${raw}"`);
+          vscode.window.showInformationMessage('已复制 lux -c "<cookie>" 命令到剪贴板');
+        }
       },
       clear: async () => {
-        await store.clear();
-        this.verifyState = { tested: false };
-        await this.pushSummary();
-        this.post({ type: 'verifyResult', error: '已清除 Cookie' });
+        const p = this.platform;
+        await this.cookieStores[p].clear();
+        this.verifyStates[p] = { tested: false };
+        await this.pushSummary(p);
+        this.post({ type: 'verifyResult', platform: p, error: '已清除 Cookie' });
       },
     };
   }

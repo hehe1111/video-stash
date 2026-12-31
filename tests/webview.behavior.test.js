@@ -386,6 +386,94 @@ const PAGE_TEST_SCRIPT = `(async function() {
   // 恢复一条合法卡片供环境检查等断言不受影响（本段已接近末尾，仍保持队列干净即可）
   window.__sendFromExt({ type: 'envStatus', env: { goInstalled: true, luxInstalled: true, goVersion: 'go1.23.1' } });
 
+  // 11. 双平台切换：队列互不清理、运行/排队时锁定开关、暂停后可切、代理输入与 YouTube 链接校验
+  window.__sendFromExt({ type: 'summary', summary: { saved: true, length: 500 }, verify: { tested: true, ok: true } });
+  window.__sendFromExt({ type: 'downloadBusyState', busy: false });
+  window.__sendFromExt({ type: 'downloadEnd', successCount: 0, failCount: 0 });
+  const dirInputEl = $('dirPathInput');
+  dirInputEl.value = 'D:/bili-videos';
+  dirInputEl.dispatchEvent(new Event('input', { bubbles: true }));
+  dirInputEl.dispatchEvent(new Event('change', { bubbles: true }));
+
+  results.platformTabInitiallyEnabled = $('tabPlatformBili').classList.contains('active') && $('tabPlatformYt').disabled === false;
+  $('quickLinkInput').value = 'https://www.bilibili.com/video/BV19uW76YE7B';
+  $('addLinkBtn').click();
+  const biliCard = document.querySelector('.link-item');
+  const biliRowId = biliCard.dataset.rowId;
+  window.__sendFromExt({ type: 'itemStatus', id: biliRowId, status: 'running', percent: 30 });
+  results.platformSwitchLockedWhenRunning = $('tabPlatformYt').disabled === true && $('tabPlatformBili').disabled === true;
+  clearSent();
+  $('tabPlatformYt').click();
+  results.platformSwitchBlockedClickDoesNotSwitch = $('tabPlatformYt').classList.contains('active') === false && !lastMsg('switchPlatform');
+
+  // 全部暂停后允许切换
+  $('pauseAllBtn').click();
+  results.platformSwitchUnlockedAfterPauseAll = $('tabPlatformYt').disabled === false && $('tabPlatformBili').disabled === false;
+
+  clearSent();
+  $('tabPlatformYt').click();
+  results.switchedToYoutubeUi = $('tabPlatformYt').classList.contains('active') && $('tabPlatformBili').classList.contains('active') === false
+    && document.querySelectorAll('.link-item').length === 0
+    && $('envLabel1').textContent === 'Python 运行时' && $('envLabel2').textContent === 'yt-dlp 下载引擎'
+    && $('envRow3').style.display !== 'none' && $('proxyWrap').style.display !== 'none'
+    && $('copyLux').textContent === '复制 Cookie 文本'
+    && Boolean(lastMsg('switchPlatform') && lastMsg('switchPlatform').platform === 'youtube')
+    && Boolean(lastMsg('saveQueueSnapshot') && lastMsg('saveQueueSnapshot').platform === 'bilibili');
+
+  // YouTube 环境与 Cookie 状态
+  window.__sendFromExt({ type: 'envStatus', platform: 'youtube', env: { platform: 'youtube', pythonInstalled: true, pythonVersion: 'Python 3.13.0', ytDlpInstalled: true, ytDlpVersion: '2026.12.12', ffmpegInstalled: true, ffmpegVersion: '2024-11-28' } });
+  window.__sendFromExt({ type: 'summary', platform: 'youtube', summary: { saved: true, length: 900 }, verify: { tested: true, ok: true } });
+  results.youtubeEnvAndCookieRendered = $('stGo').textContent.includes('Python 3.13.0') && $('stLux').textContent.includes('2026.12.12') && $('stFfmpeg').className === 'ok';
+
+  const dirYtInput = $('dirPathInput');
+  dirYtInput.value = 'D:/yt-videos';
+  dirYtInput.dispatchEvent(new Event('input', { bubbles: true }));
+  $('quickLinkInput').value = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+  $('addLinkBtn').click();
+  results.youtubeValidLinkAdded = document.querySelectorAll('.link-item').length === 1 && $('downloadBtn').disabled === false;
+
+  // 在 YouTube 模式下粘贴 B 站链接判为非法
+  $('quickLinkInput').value = 'https://www.bilibili.com/video/BV19uW76YE7B';
+  $('addLinkBtn').click();
+  const cardsInYt = document.querySelectorAll('.link-item');
+  const lastCardInYt = cardsInYt[cardsInYt.length - 1];
+  results.biliLinkInvalidInYoutubeMode = lastCardInYt.querySelector('.link-err').textContent === '非法 YouTube 视频链接' && $('downloadBtn').disabled === true;
+  lastCardInYt.querySelector('.del-btn').click();
+
+  // 代理输入框输入端口号，不触发 render 清空正在输入内容，且发 saveProxy
+  clearSent();
+  $('proxyInput').value = '7890';
+  $('proxyInput').dispatchEvent(new Event('input', { bubbles: true }));
+  results.proxyInputAcceptsPort = $('proxyInput').value === '7890';
+  await sleep(600);
+  results.proxySavedSent = Boolean(lastMsg('saveProxy') && lastMsg('saveProxy').proxy === '7890' && lastMsg('saveProxy').platform === 'youtube');
+
+  // 点击「开始下载」走 YouTube 链路（带代理与平台标识），同时顶部平台开关再次禁用；全部暂停后又解锁
+  clearSent();
+  $('downloadBtn').click();
+  const ytDlMsg = lastMsg('download');
+  results.youtubeDownloadUsesProxyAndPlatform = Boolean(ytDlMsg && ytDlMsg.platform === 'youtube' && ytDlMsg.proxy === '7890' && ytDlMsg.dir === 'D:/yt-videos')
+    && $('tabPlatformBili').disabled === true;
+  $('pauseAllBtn').click();
+  results.afterPauseAllCanSwitchBackToBili = $('tabPlatformBili').disabled === false;
+
+  // 切回 B 站：B 站队列恢复（保留刚才已暂停的行），环境/目录/代理各自独立
+  $('tabPlatformBili').click();
+  const backBiliCards = document.querySelectorAll('.link-item');
+  const backBiliUrl = backBiliCards[0] ? backBiliCards[0].querySelector('.link-readonly').textContent : '';
+  results.biliQueueRestoredAfterSwitchBack = backBiliCards.length === 1 && backBiliUrl === 'https://www.bilibili.com/video/BV19uW76YE7B'
+    && backBiliCards[0].querySelector('.task-meta').textContent.includes('已暂停')
+    && $('envLabel1').textContent === 'Go 运行时' && $('proxyWrap').style.display === 'none'
+    && $('dirPathInput').value === 'D:/bili-videos';
+
+  // 再切到 YouTube：YouTube 队列也未丢，再切回 B 站收尾保持后续默认状态
+  $('tabPlatformYt').click();
+  const backYtCards = document.querySelectorAll('.link-item');
+  results.youtubeQueueRestoredWhenSwitchAgain = backYtCards.length === 1 && backYtCards[0].querySelector('.link-readonly').textContent === 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+    && backYtCards[0].querySelector('.pause-btn').textContent === '继续'
+    && $('dirPathInput').value === 'D:/yt-videos';
+  $('tabPlatformBili').click();
+
   return results;
   } catch (err) { results.__error = String((err && err.stack) || err); return results; }
 })()`;

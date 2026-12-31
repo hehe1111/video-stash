@@ -177,7 +177,10 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
       ? (Math.round(rowState.percent * 10) / 10) + '%'
       : '';
 
-    tagBadge.textContent = rowState.formatText && st === 'running' ? '1080P' : 'BV';
+    const isYt = rowState.platform === 'youtube';
+    tagBadge.textContent = rowState.formatText && st === 'running'
+      ? (isYt ? (rowState.formatTag || '最高清') : '1080P')
+      : (isYt ? 'YT' : 'BV');
     metaEl.replaceChildren();
     // 标题解析出来后，下载中及下载完成后均保持显示
     if (rowState.videoTitle) {
@@ -187,6 +190,7 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
     }
 
     if (st === 'running') {
+      if (rowState.stageText) metaEl.appendChild(h('span', { style: { color: '#fbbf24' }, text: rowState.stageText }));
       if (rowState.sizeText) metaEl.appendChild(h('span', { text: rowState.sizeText }));
       if (rowState.speedText) metaEl.appendChild(h('span', { style: { color: '#38bdf8' }, text: rowState.speedText }));
       if (!rowState.sizeText && !rowState.formatText && !rowState.videoTitle) {
@@ -222,6 +226,7 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
       }
     },
     render(vm) {
+      if (vm.platform !== undefined) rowState.platform = vm.platform;
       if (vm.taskStatus !== undefined) {
         if (vm.taskStatus === 'running' && rowState.taskStatus !== 'running') rowState.percent = 0;
         rowState.taskStatus = vm.taskStatus;

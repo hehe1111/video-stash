@@ -4,7 +4,7 @@ import path from 'node:path';
 import { execFile, execFileSync } from 'node:child_process';
 import * as vscode from 'vscode';
 
-export const EMPTY_ENV = { checked: false, goInstalled: false, goVersion: '', luxInstalled: false, luxVersion: '', luxBin: '' };
+export const EMPTY_ENV = { checked: false, platform: 'bilibili', goInstalled: false, goVersion: '', luxInstalled: false, luxVersion: '', luxBin: '' };
 
 let cachedEnv = { ...EMPTY_ENV };
 
@@ -92,7 +92,7 @@ export function checkLocalEnvSync() {
     }
   }
 
-  cachedEnv = { checked: true, goInstalled, goVersion, luxInstalled, luxVersion, luxBin };
+  cachedEnv = { checked: true, platform: 'bilibili', goInstalled, goVersion, luxInstalled, luxVersion, luxBin };
   return cachedEnv;
 }
 
@@ -106,6 +106,7 @@ export async function checkLocalEnvAsync() {
 
   cachedEnv = {
     checked: true,
+    platform: 'bilibili',
     goInstalled: Boolean(goHit),
     goVersion: goHit ? formatGoVersion(goHit.r.output) : '',
     luxInstalled: Boolean(luxHit),
@@ -113,6 +114,141 @@ export async function checkLocalEnvAsync() {
     luxBin: luxHit ? luxHit.bin : '',
   };
   return cachedEnv;
+}
+
+// ---------------- YouTube 链路：Python + yt-dlp + ffmpeg 环境检测 ----------------
+
+const EMPTY_YT_ENV = {
+  checked: false,
+  platform: 'youtube',
+  pythonInstalled: false,
+  pythonVersion: '',
+  ytDlpInstalled: false,
+  ytDlpVersion: '',
+  ytDlpBin: '',
+  ytDlpPrefix: [],
+  ffmpegInstalled: false,
+  ffmpegVersion: '',
+};
+
+let cachedYtEnv = { ...EMPTY_YT_ENV };
+
+export function getCachedYoutubeEnv() {
+  return cachedYtEnv;
+}
+
+function getPythonCandidates() {
+  const cfg = vscode.workspace.getConfiguration('videoStash').get('pythonPath', '');
+  return [
+    cfg ? { bin: cfg, prefix: [] } : null,
+    { bin: 'python', prefix: [] },
+    { bin: 'py', prefix: ['-3'] },
+  ].filter(Boolean);
+}
+
+function getYtDlpCandidates(pythonSpec) {
+  const cfg = vscode.workspace.getConfiguration('videoStash').get('ytDlpPath', '');
+  const list = [];
+  if (cfg) list.push({ bin: cfg, prefix: [] });
+  list.push({ bin: 'yt-dlp', prefix: [] });
+  if (pythonSpec) list.push({ bin: pythonSpec.bin, prefix: [...pythonSpec.prefix, '-m', 'yt_dlp'] });
+  else list.push({ bin: 'python', prefix: ['-m', 'yt_dlp'] });
+  return list;
+}
+
+function getFfmpegCandidates() {
+  const cfg = vscode.workspace.getConfiguration('videoStash').get('ffmpegPath', '');
+  return [cfg, 'ffmpeg'].filter(Boolean);
+}
+
+function formatPythonVersion(out) {
+  return out.split(/\r?\n/)[0].trim().slice(0, 30) || 'Python';
+}
+
+export function checkYoutubeEnvSync() {
+  let pythonInstalled = false;
+  let pythonVersion = '';
+  let pythonSpec = null;
+  for (const cand of getPythonCandidates()) {
+    const r = tryExecSync(cand.bin, [...cand.prefix, '--version'], 2500);
+    if (r.ok && /Python\s+\d+\./i.test(r.output)) {
+      pythonInstalled = true;
+      pythonVersion = formatPythonVersion(r.output);
+      pythonSpec = cand;
+      break;
+    }
+  }
+
+  let ytDlpInstalled = false;
+  let ytDlpVersion = '';
+  let ytDlpBin = 'yt-dlp';
+  let ytDlpPrefix = [];
+  for (const cand of getYtDlpCandidates(pythonSpec)) {
+    const r = tryExecSync(cand.bin, [...cand.prefix, '--version'], 3000);
+    if (r.ok && /^\d{4}\.\d+\.\d+/.test(r.output.trim())) {
+      ytDlpInstalled = true;
+      ytDlpVersion = r.output.trim().split(/\r?\n/)[0].slice(0, 30);
+      ytDlpBin = cand.bin;
+      ytDlpPrefix = cand.prefix;
+      break;
+    }
+  }
+
+  let ffmpegInstalled = false;
+  let ffmpegVersion = '';
+  for (const bin of getFfmpegCandidates()) {
+    const r = tryExecSync(bin, ['-version'], 2500);
+    if (r.ok) {
+      ffmpegInstalled = true;
+      ffmpegVersion = (r.output.split(/\r?\n/)[0].match(/ffmpeg version \S+/) || ['ffmpeg'])[0].replace('ffmpeg version ', '');
+      break;
+    }
+  }
+
+  cachedYtEnv = {
+    checked: true,
+    platform: 'youtube',
+    pythonInstalled,
+    pythonVersion,
+    ytDlpInstalled,
+    ytDlpVersion,
+    ytDlpBin,
+    ytDlpPrefix,
+    ffmpegInstalled,
+    ffmpegVersion,
+  };
+  return cachedYtEnv;
+}
+
+export async function checkYoutubeEnvAsync() {
+  const pyResults = await Promise.all(getPythonCandidates().map(async (c) => ({ c, r: await tryExecAsync(c.bin, [...c.prefix, '--version'], 3000) })));
+  const pyHit = pyResults.find((x) => x.r.ok && /Python\s+\d+\./i.test(x.r.output));
+  const pythonSpec = pyHit ? pyHit.c : null;
+
+  const ytdlpResults = await Promise.all(getYtDlpCandidates(pythonSpec).map(async (c) => ({ c, r: await tryExecAsync(c.bin, [...c.prefix, '--version'], 3500) })));
+  const ytHit = ytdlpResults.find((x) => x.r.ok && /^\d{4}\.\d+\.\d+/.test(x.r.output.trim()));
+
+  const ffResults = await Promise.all(getFfmpegCandidates().map(async (bin) => ({ bin, r: await tryExecAsync(bin, ['-version'], 3000) })));
+  const ffHit = ffResults.find((x) => x.r.ok);
+
+  cachedYtEnv = {
+    checked: true,
+    platform: 'youtube',
+    pythonInstalled: Boolean(pyHit),
+    pythonVersion: pyHit ? formatPythonVersion(pyHit.r.output) : '',
+    ytDlpInstalled: Boolean(ytHit),
+    ytDlpVersion: ytHit ? ytHit.r.output.trim().split(/\r?\n/)[0].slice(0, 30) : '',
+    ytDlpBin: ytHit ? ytHit.c.bin : 'yt-dlp',
+    ytDlpPrefix: ytHit ? ytHit.c.prefix : [],
+    ffmpegInstalled: Boolean(ffHit),
+    ffmpegVersion: ffHit ? (ffHit.r.output.split(/\r?\n/)[0].match(/ffmpeg version \S+/) || ['ffmpeg'])[0].replace('ffmpeg version ', '') : '',
+  };
+  return cachedYtEnv;
+}
+
+export function getYtDlpRunSpec() {
+  if (!cachedYtEnv.ytDlpInstalled) checkYoutubeEnvSync();
+  return { bin: cachedYtEnv.ytDlpBin || 'yt-dlp', prefixArgs: cachedYtEnv.ytDlpPrefix || [] };
 }
 
 export function getLuxBin() {

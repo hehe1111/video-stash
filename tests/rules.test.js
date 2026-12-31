@@ -77,4 +77,38 @@ assert.strictEqual(dup.views[0].errorText, '');
 assert.strictEqual(dup.views[1].errorText, '存在重复链接');
 assert.strictEqual(dup.canDownload, false);
 
+// 5. YouTube 链接合法性（watch / youtu.be / shorts）与平台隔离
+assert.strictEqual(rules.isValidYoutubeUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), true);
+assert.strictEqual(rules.isValidYoutubeUrl('https://youtu.be/dQw4w9WgXcQ'), true);
+assert.strictEqual(rules.isValidYoutubeUrl('https://www.youtube.com/shorts/abc123XYZ_-'), true);
+assert.strictEqual(rules.isValidYoutubeUrl('https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVM'), true);
+assert.strictEqual(rules.isValidYoutubeUrl('https://www.bilibili.com/video/BV19uW76YE7B'), false);
+assert.strictEqual(rules.isValidYoutubeUrl('https://www.youtube.com/playlist?list=PL123'), false);
+assert.strictEqual(rules.isValidYoutubeUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ https://youtu.be/x'), false);
+assert.strictEqual(rules.isValidYoutubeUrl(''), false);
+
+assert.strictEqual(rules.isValidUrlForPlatform('https://youtu.be/dQw4w9WgXcQ', 'youtube'), true);
+assert.strictEqual(rules.isValidUrlForPlatform('https://youtu.be/dQw4w9WgXcQ', 'bilibili'), false);
+
+const ytView = rules.computeLinksView(
+  [
+    { id: 'y1', value: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
+    { id: 'y2', value: 'https://www.bilibili.com/video/BV19uW76YE7B' },
+  ],
+  { platform: 'youtube', envOk: true, busy: false }
+);
+assert.strictEqual(ytView.views[0].errorText, '');
+assert.strictEqual(ytView.views[1].errorText, '非法 YouTube 视频链接');
+assert.strictEqual(ytView.canDownload, false);
+
+// 6. YouTube 环境行格式化与验证文本
+const ytEnv = { pythonInstalled: true, pythonVersion: 'Python 3.13.0', ytDlpInstalled: true, ytDlpVersion: '2026.12.12', ffmpegInstalled: true, ffmpegVersion: '2024-11-28' };
+assert.strictEqual(rules.formatEnvOk('youtube', ytEnv), true);
+assert.strictEqual(rules.formatEnvOk('youtube', { pythonInstalled: true, ytDlpInstalled: false }), false);
+assert.deepStrictEqual(rules.formatEnvRow1('youtube', ytEnv), { text: 'Python 3.13.0', tone: 'ok' });
+assert.deepStrictEqual(rules.formatEnvRow2('youtube', ytEnv), { text: '2026.12.12', tone: 'ok' });
+assert.strictEqual(rules.formatEnvFfmpegLine(ytEnv).tone, 'ok');
+assert.strictEqual(rules.formatEnvFfmpegLine({ ffmpegInstalled: false }).tone, 'err');
+assert.strictEqual(rules.formatVerifyResultText({ data: { platform: 'youtube', ok: true, detail: 'LOGGED_IN=true' } }).tone, 'ok');
+
 console.log('rules.test.js (ESM): all unit tests passed');

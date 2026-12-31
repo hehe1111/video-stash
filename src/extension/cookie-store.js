@@ -35,17 +35,17 @@ export async function verifyCookie(cookie) {
   return res.json();
 }
 
-/** 封装 VS Code SecretStorage 读写 */
-export function createCookieStore(secrets) {
+/** 封装 VS Code SecretStorage 读写（支持按平台传入不同 secret key，互不覆盖） */
+export function createCookieStore(secrets, secretKey = SECRET_KEY) {
   return {
     async getRaw() {
-      return secrets.get(SECRET_KEY);
+      return secrets.get(secretKey);
     },
     async saveRaw(cookie) {
-      await secrets.store(SECRET_KEY, cookie.trim());
+      await secrets.store(secretKey, cookie.trim());
     },
     async clear() {
-      await secrets.delete(SECRET_KEY);
+      await secrets.delete(secretKey);
     },
   };
 }

@@ -9,6 +9,9 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { spawn as nodeSpawn } from 'node:child_process';
 import { LuxRunner } from '../src/extension/lux-runner.js';
+import { DownloadRunner } from '../src/extension/download-runner.js';
+import { createLuxAdapter } from '../src/extension/adapters/lux-adapter.js';
+import { createYtdlpAdapter, normalizeProxy, writeNetscapeCookieFile } from '../src/extension/adapters/ytdlp-adapter.js';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lux-serial-test-'));
 const timelineFile = path.join(tmp, 'timeline.log');
@@ -203,7 +206,96 @@ async function main() {
   assert.deepStrictEqual(sRunner.getActiveTaskStates(), {}, '结束后 activeTasks 已清空');
   assert.strictEqual(sRunner.isBusy(), false);
 
-  console.log(`serial-queue.test.js: all passed（串行并发=1，取消/清空/暂停续传/关机 pauseAll 全部验证通过）`);
+  // 6. YouTube 适配器（yt-dlp）：代理规范化、Netscape Cookie 临时文件生成与清理、串行、暂停续传
+  assert.strictEqual(normalizeProxy(''), '');
+  assert.strictEqual(normalizeProxy('  '), '');
+  assert.strictEqual(normalizeProxy('7890'), 'http://127.0.0.1:7890');
+  assert.strictEqual(normalizeProxy('http://127.0.0.1:10809'), 'http://127.0.0.1:10809');
+  assert.strictEqual(normalizeProxy('socks5://127.0.0.1:1080'), 'socks5://127.0.0.1:1080');
+  assert.strictEqual(normalizeProxy('127.0.0.1:7890'), 'http://127.0.0.1:7890');
+
+  const standaloneCookieFile = writeNetscapeCookieFile('SAPISID=yt-secret; SID=abc123');
+  assert.ok(fs.existsSync(standaloneCookieFile) && fs.readFileSync(standaloneCookieFile, 'utf8').includes('SAPISID\t'), '应生成含 SAPISID 的 Netscape cookie 文件');
+  fs.unlinkSync(standaloneCookieFile);
+
+  const ytLog = path.join(tmp, 'yt-timeline.log');
+  const fakeYtFile = path.join(tmp, 'fake-yt-dlp.mjs');
+  fs.writeFileSync(fakeYtFile, [
+    "import fs from 'node:fs';",
+    `const log = ${JSON.stringify(ytLog)};`,
+    "const args = process.argv.slice(2);",
+    "const getOpt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : null; };",
+    "const url = args[args.length - 1];",
+    "const tag = (url.split('v=')[1] || url.split('/').pop()).slice(0, 20);",
+    "const proxy = getOpt('--proxy') || 'none';",
+    "const cookieFile = getOpt('--cookies');",
+    "if (!cookieFile || !fs.existsSync(cookieFile)) { fs.appendFileSync(log, 'BAD_COOKIE_FILE ' + tag + '\\n'); process.exit(3); }",
+    "const content = fs.readFileSync(cookieFile, 'utf8');",
+    "if (!content.includes('SAPISID') || !content.includes('.youtube.com')) { fs.appendFileSync(log, 'BAD_COOKIE_CONTENT ' + tag + '\\n'); process.exit(4); }",
+    "if (args.includes('-J')) {",
+    "  fs.appendFileSync(log, 'PROBE ' + tag + ' PROXY=' + proxy + '\\n');",
+    "  console.log(JSON.stringify({ title: 'YT Video ' + tag, formats: [{ format_id: '137', height: 1080, vcodec: 'avc1', ext: 'mp4' }, { format_id: '140', height: 0, vcodec: 'none', acodec: 'mp4a', ext: 'm4a' }] }));",
+    "  process.exit(0);",
+    "}",
+    "fs.appendFileSync(log, 'START ' + tag + ' PROXY=' + proxy + ' ARGS=' + args.join(' ') + ' CFILE=' + cookieFile + '\\n');",
+    "console.log('[download]  50.0% of 100.00MiB at    5.00MiB/s ETA 00:10');",
+    "setTimeout(() => { fs.appendFileSync(log, 'END ' + tag + '\\n'); process.exit(0); }, 450);",
+  ].join('\n'));
+
+  const ytAdapter = createYtdlpAdapter({
+    getBinSpec: () => ({ bin: process.execPath, prefixArgs: [fakeYtFile] }),
+    getEnvInfo: () => ({ ffmpegInstalled: true }),
+  });
+  const postsYt = [];
+  const ytRunner = new DownloadRunner({
+    post: (m) => postsYt.push(m),
+    getAdapter: () => ytAdapter,
+  });
+
+  const ytRes = await ytRunner.runBatch(
+    [
+      { id: 'yt1', url: 'https://www.youtube.com/watch?v=vid00000001' },
+      { id: 'yt2', url: 'https://www.youtube.com/watch?v=vid00000002' },
+    ],
+    outDir,
+    'SAPISID=yt-secret; SID=abc123',
+    { platform: 'youtube', proxy: normalizeProxy('7890') }
+  );
+  assert.strictEqual(ytRes.okCount, 2, '两个 YouTube 任务应全部成功下载');
+
+  const ytRawLines = fs.readFileSync(ytLog, 'utf8').trim().split('\n').filter(Boolean);
+  assert.ok(!ytRawLines.some((l) => l.startsWith('BAD_COOKIE')), 'yt-dlp 运行时必须能读到有效的 cookies.txt 文件');
+  const ytStarts = ytRawLines.filter((l) => l.startsWith('START '));
+  assert.strictEqual(ytStarts.length, 2, '两个 YouTube 下载子进程各启动一次');
+  for (const line of ytStarts) {
+    assert.ok(line.includes('PROXY=http://127.0.0.1:7890'), '下载命令必须带上规范化后的 --proxy 参数');
+    assert.ok(line.includes('-f bestvideo+bestaudio/best'), '有 ffmpeg 时应选最佳音视频合并格式');
+    assert.ok(line.includes('--continue'), '必须带 --continue 支持 .part 断点续传');
+  }
+  const ytProbes = ytRawLines.filter((l) => l.startsWith('PROBE '));
+  assert.strictEqual(ytProbes.length, 2);
+  assert.ok(ytProbes.every((l) => l.includes('PROXY=http://127.0.0.1:7890')), '格式探测也必须走同一代理');
+
+  // 临时 cookies.txt 在任务完成后已被自动清理
+  const usedCookieFiles = ytStarts.map((l) => (l.match(/CFILE=(.+)$/) || [])[1]);
+  assert.ok(usedCookieFiles.length === 2 && usedCookieFiles.every((f) => f && !fs.existsSync(f)), '临时 Cookie 文件应在任务结束后删除');
+
+  // YouTube 任务严格串行（第二个 START 行序在第一个 END 之后）
+  const ytStartIdx = ytRawLines.map((l, i) => (l.startsWith('START ') ? i : -1)).filter((i) => i >= 0);
+  const ytEndIdx = ytRawLines.map((l, i) => (l.startsWith('END ') ? i : -1)).filter((i) => i >= 0);
+  assert.strictEqual(ytEndIdx.length, 2);
+  assert.ok(ytStartIdx[1] > ytEndIdx[0], '第二个 YouTube 任务必须在第一个结束后才开始（行序验证严格串行）');
+
+  // YouTube 暂停与继续（走同一串行内核）
+  const pYt = ytRunner.runRetry('ytp', 'https://www.youtube.com/watch?v=viddQw4w9WgXcQ', outDir, 'SAPISID=yt-secret', { platform: 'youtube', proxy: '' });
+  await new Promise((r) => setTimeout(r, 220)); // 等 -J 探测完成并进入下载
+  ytRunner.pause('ytp');
+  assert.strictEqual(await pYt, 'paused', '运行中的 YouTube 任务暂停应返回 paused');
+  const resYtAgain = await ytRunner.runRetry('ytp', 'https://www.youtube.com/watch?v=viddQw4w9WgXcQ', outDir, 'SAPISID=yt-secret', { platform: 'youtube', proxy: '' });
+  assert.strictEqual(resYtAgain, 'done', '继续 YouTube 任务应能重新入队并下载完成');
+  assert.ok(postsYt.some((m) => m.type === 'itemStatus' && m.platform === 'youtube' && m.status === 'paused'));
+
+  console.log(`serial-queue.test.js: all passed（串行并发=1，取消/清空/暂停续传/关机 pauseAll，YouTube yt-dlp 代理/Cookie/串行/暂停全部验证通过）`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

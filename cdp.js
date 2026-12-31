@@ -85,11 +85,11 @@ async function activateTabViaCdp(port = DEFAULT_PORT, targetId) {
   return res.ok;
 }
 
-/** 复用已打开的 B 站标签页（激活并置顶），没有才新开；返回是否复用了已有标签 */
-async function openOrReuseBiliTab(port = DEFAULT_PORT, url = 'https://www.bilibili.com/') {
+/** 复用已打开的指定站点标签页（激活并置顶），没有才新开；返回是否复用了已有标签 */
+async function openOrReuseSiteTab(port = DEFAULT_PORT, url = 'https://www.bilibili.com/', domainKeyword = 'bilibili.com') {
   const targets = await listTargets(port);
   const existing = targets.find(
-    (t) => t.type === 'page' && typeof t.url === 'string' && t.url.includes('bilibili.com') && !t.url.startsWith('devtools://')
+    (t) => t.type === 'page' && typeof t.url === 'string' && t.url.includes(domainKeyword) && !t.url.startsWith('devtools://')
   );
   if (existing) {
     await activateTabViaCdp(port, existing.id);
@@ -102,8 +102,12 @@ async function openOrReuseBiliTab(port = DEFAULT_PORT, url = 'https://www.bilibi
   return { reused: false };
 }
 
-/** 把 Cookie 字符串注入浏览器（CDP Storage.setCookies），并刷新 B 站标签使登录态生效 */
-async function injectCookiesToBrowser(port = DEFAULT_PORT, cookieString) {
+function openOrReuseBiliTab(port = DEFAULT_PORT, url = 'https://www.bilibili.com/') {
+  return openOrReuseSiteTab(port, url, 'bilibili.com');
+}
+
+/** 把 Cookie 字符串注入浏览器（CDP Storage.setCookies），并刷新对应站点标签使登录态生效 */
+async function injectCookiesToBrowser(port = DEFAULT_PORT, cookieString, domain = '.bilibili.com', urlKeyword = 'bilibili.com') {
   const version = await getCdpVersion(port);
   const cookies = [];
   for (const part of cookieString.split(';')) {
@@ -115,7 +119,7 @@ async function injectCookiesToBrowser(port = DEFAULT_PORT, cookieString) {
     cookies.push({
       name,
       value,
-      domain: '.bilibili.com',
+      domain,
       path: '/',
       secure: true,
       httpOnly: name === 'SESSDATA',
@@ -125,11 +129,11 @@ async function injectCookiesToBrowser(port = DEFAULT_PORT, cookieString) {
 
   await sendCdpCommand(version.webSocketDebuggerUrl, 'Storage.setCookies', { cookies });
 
-  // 刷新所有 B 站标签页让 Cookie 生效
+  // 刷新对应站点标签页让 Cookie 生效
   const targets = await listTargets(port);
-  const biliPages = targets.filter((t) => t.type === 'page' && t.webSocketDebuggerUrl && t.url.includes('bilibili.com'));
+  const pages = targets.filter((t) => t.type === 'page' && t.webSocketDebuggerUrl && t.url.includes(urlKeyword));
   await Promise.all(
-    biliPages.map(async (t) => {
+    pages.map(async (t) => {
       try {
         await sendCdpCommand(t.webSocketDebuggerUrl, 'Page.reload', { ignoreCache: true });
       } catch {}
@@ -170,24 +174,30 @@ function sendCdpCommand(wsUrl, method, params = {}, timeoutMs = 6000) {
   });
 }
 
-/** 从受控浏览器直接抓取所有 bilibili 域名 Cookie（含 HttpOnly 的 SESSDATA） */
-async function fetchBilibiliCookies(port = DEFAULT_PORT) {
+/** 从受控浏览器抓取指定域名的 Cookie（含 HttpOnly），返回字符串与字段映射 */
+async function fetchSiteCookies(port = DEFAULT_PORT, domainKeyword = 'bilibili.com', extraDomainKeywords = []) {
   const version = await getCdpVersion(port);
   if (!version.webSocketDebuggerUrl) throw new Error('未获取到 webSocketDebuggerUrl');
   const result = await sendCdpCommand(version.webSocketDebuggerUrl, 'Storage.getCookies');
-  const cookies = (result.cookies || []).filter((c) => c.domain && c.domain.includes('bilibili.com'));
-  // 同名 cookie 去重（保留优先级：精确域优先，简单起见后者覆盖）
+  const keywords = [domainKeyword, ...extraDomainKeywords];
+  const cookies = (result.cookies || []).filter((c) => c.domain && keywords.some((k) => c.domain.includes(k)));
   const map = new Map();
   for (const c of cookies) {
     map.set(c.name, c.value);
   }
   const parts = [...map.entries()].map(([k, v]) => `${k}=${v}`);
+  const plainMap = Object.fromEntries(map.entries());
   return {
     cookieString: parts.join('; '),
-    hasSessdata: map.has('SESSDATA') && Boolean(map.get('SESSDATA')),
-    dedeUserId: map.get('DedeUserID') || '',
+    map: plainMap,
+    hasSessdata: Boolean(plainMap.SESSDATA),
+    dedeUserId: plainMap.DedeUserID || '',
     count: parts.length,
   };
+}
+
+function fetchBilibiliCookies(port = DEFAULT_PORT) {
+  return fetchSiteCookies(port, 'bilibili.com');
 }
 
 export {
@@ -195,7 +205,9 @@ export {
   isCdpAlive,
   launchBrowser,
   openTabViaCdp,
+  openOrReuseSiteTab,
   openOrReuseBiliTab,
   injectCookiesToBrowser,
+  fetchSiteCookies,
   fetchBilibiliCookies,
 };

@@ -40,6 +40,12 @@ button:disabled { opacity: 0.38 !important; cursor: not-allowed !important; box-
 .tabs { display: flex; gap: 4px; background: rgba(11,14,20,0.7); padding: 3px; border-radius: 9px; margin-bottom: 12px; border: 1px solid rgba(255,255,255,0.05); }
 .tabs .tab-btn { flex: 1; text-align: center; padding: 7px 4px; font-size: 13.5px; color: #7d8590; border-radius: 6px; font-weight: 500; background: transparent; border: none; cursor: pointer; }
 .tabs .tab-btn.active { background: rgba(56,189,248,0.12); color: #38bdf8; box-shadow: inset 0 0 0 1px rgba(56,189,248,0.25); }
+.platform-tabs { margin-bottom: 0; width: 212px; flex-shrink: 0; }
+.platform-tabs .tab-btn { padding: 6px 10px; font-size: 13.5px; }
+.platform-tabs .tab-btn:disabled { cursor: not-allowed; opacity: 0.5; }
+.platform-tabs .tab-btn.active:disabled { opacity: 0.85; cursor: not-allowed; }
+.proxy-wrap { margin-top: 10px; }
+.proxy-tip { margin-top: 5px; font-size: 11.5px; color: #7d8590; line-height: 1.45; }
 .tab-panel { display: none; }
 .tab-panel.active { display: block; }
 
