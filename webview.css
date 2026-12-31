@@ -89,16 +89,15 @@ input.dir-input:disabled { opacity: 0.55; }
 .env-badge-err { background: rgba(248,113,113,0.12); color: #f87171; }
 
 /* 下载队列右侧 */
-.queue-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 13px; position: relative; min-height: 22px; }
-.queue-head .title { font-size: 16px; font-weight: 600; color: #e6edf3; }
-.queue-head .desc { font-size: 13px; color: #7d8590; font-weight: 400; margin-left: 10px; }
-.queue-head-right { display: flex; align-items: center; gap: 10px; }
+.queue-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 12px; height: 30px; margin-bottom: 12px; }
+.queue-head .title { font-size: 16px; font-weight: 600; color: #e6edf3; white-space: nowrap; }
+.queue-title-wrap { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.queue-head-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; white-space: nowrap; }
 .queue-head-right .desc { margin-left: 0; }
 .clear-queue-btn { padding: 4px 10px; font-size: 13px; border-radius: 7px; color: #adbac7; }
 .clear-queue-btn:not(:disabled):hover { color: #f87171; border-color: rgba(248,113,113,0.4); background: rgba(248,113,113,0.08); }
 
-.queue-title-wrap { position: relative; display: inline-block; }
-.dedupe-notice { position: absolute; left: calc(100% + 18px); right: auto; top: 50%; transform: translateY(-50%); margin: 0; padding: 3px 10px; border-radius: 7px; font-size: 13px; font-weight: 500; color: #fbbf24; background: rgba(245,158,11,0.13); border: 1px solid rgba(245,158,11,0.35); white-space: nowrap; pointer-events: none; z-index: 5; }
+.dedupe-notice { margin: 0; padding: 2px 9px; border-radius: 6px; font-size: 12px; font-weight: 500; color: #fbbf24; background: rgba(245,158,11,0.13); border: 1px solid rgba(245,158,11,0.35); white-space: nowrap; flex-shrink: 0; pointer-events: none; }
 .dedupe-notice.blinking { animation: dedupeBlink 0.6s ease-in-out 5; }
 @keyframes dedupeBlink {
   0%, 100% { opacity: 1; }
