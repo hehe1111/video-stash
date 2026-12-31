@@ -4,12 +4,14 @@ import * as vscode from 'vscode';
 import {
   checkLocalEnvSync, checkLocalEnvAsync, getLuxBin,
   checkYoutubeEnvSync, checkYoutubeEnvAsync, getCachedYoutubeEnv, getYtDlpRunSpec,
+  getPythonRunSpec, getGoBin,
 } from './env-check.js';
 import { createCookieStore } from './cookie-store.js';
 import { CdpLoginService } from './cdp-login.js';
 import { DownloadRunner } from './download-runner.js';
 import { createLuxAdapter } from './adapters/lux-adapter.js';
 import { createYtdlpAdapter, normalizeProxy, detectWindowsSystemProxy } from './adapters/ytdlp-adapter.js';
+import { upgradeYtDlpFlow, upgradeLuxFlow, upgradeFfmpegFlow, resolveFfmpegTargetDir } from './updater.js';
 import { renderPanelHtml } from './html-template.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -53,6 +55,8 @@ export class PanelController {
       youtube: Array.isArray(storedSnapshots.youtube) ? storedSnapshots.youtube : [],
     };
     this.snapshotPersistTimer = null;
+    this.upgradingTool = '';
+    this.toolUpgradeState = { tool: '', running: false, text: '', ok: true };
 
     this.luxRunner = new DownloadRunner({
       post: (msg) => {
@@ -251,6 +255,7 @@ export class PanelController {
         queueSnapshot: active.queueSnapshot,
         platformData: { bilibili: bili, youtube: yt },
         backendTaskStates: this.luxRunner.getActiveTaskStates(),
+        toolUpgradeState: this.toolUpgradeState,
         version: (this.context.extension && this.context.extension.packageJSON && this.context.extension.packageJSON.version) || '',
         verifyLine: { text: '验证状态：尚未测试', tone: '' },
       };
@@ -334,6 +339,104 @@ export class PanelController {
           dir: this.getDir(next),
           proxy: this.getProxy(next),
         });
+      },
+      upgradeTool: async (msg) => {
+        const tool = String(msg.tool || '');
+        if (!['lux', 'ytdlp', 'ffmpeg'].includes(tool)) return;
+
+        if (this.upgradingTool) {
+          this.post({ type: 'toolUpgradeState', ...this.toolUpgradeState });
+          return;
+        }
+        if (this.luxRunner.isBusy()) {
+          this.toolUpgradeState = { tool, running: false, ok: false, text: '有任务正在下载或排队中，请先完成或全部暂停后再升级' };
+          this.post({ type: 'toolUpgradeState', ...this.toolUpgradeState });
+          return;
+        }
+
+        // 升级前准备与原生模态确认（清楚展示将更新的全局路径/方式）
+        let confirmDetail = '';
+        let bEnv = null;
+        let yEnv = null;
+        let ytProxy = '';
+        if (tool === 'lux') {
+          bEnv = checkLocalEnvSync();
+          if (!bEnv.goInstalled) {
+            vscode.window.showWarningMessage('未检测到 Go，无法通过 go install 升级 Lux');
+            return;
+          }
+          const luxTarget = bEnv.luxBin || getLuxBin();
+          confirmDetail = `将执行 go install github.com/iawia002/lux@master，重新编译并覆盖本机全局 Lux：\n${luxTarget}\n（自动使用国内镜像加速，失败回退官方代理；升级后立即对后续下载生效）`;
+        } else if (tool === 'ytdlp') {
+          yEnv = checkYoutubeEnvSync();
+          if (!yEnv.pythonInstalled) {
+            vscode.window.showWarningMessage('未检测到 Python，无法通过 pip 升级 yt-dlp');
+            return;
+          }
+          ytProxy = normalizeProxy(this.getProxy('youtube'));
+          confirmDetail = `将通过 pip 升级当前全局 Python 环境的 yt-dlp：\npython -m pip install -U "yt-dlp[default]"\n会自动对齐安装官方匹配的 yt-dlp-ejs 版本（避免旧 EJS 残留），直接更新全局包。${ytProxy ? `\n网络走代理：${ytProxy}` : ''}`;
+        } else {
+          yEnv = checkYoutubeEnvSync();
+          ytProxy = normalizeProxy(this.getProxy('youtube'));
+          const plan = resolveFfmpegTargetDir(yEnv.ffmpegBin || '');
+          confirmDetail = plan.needsPathRegister
+            ? `未检测到现有标准 FFmpeg 目录，将下载最新构建安装到：\n${plan.targetDir}\n并自动把其 bin 目录加入用户 PATH（当前插件立即生效，新开的终端也可直接使用全局 ffmpeg）。`
+            : `将下载最新 FFmpeg 构建压缩包，原地覆盖更新当前生效的全局安装目录：\n${plan.targetDir}\n不改动 PATH，本机所有终端的全局 ffmpeg 命令同步变为新版本（带备份回滚保护）。`;
+        }
+
+        const pick = await vscode.window.showWarningMessage('确认升级本机全局组件吗？', { modal: true, detail: confirmDetail }, '升级');
+        if (pick !== '升级') {
+          this.toolUpgradeState = { tool, running: false, ok: true, text: '' };
+          this.post({ type: 'toolUpgradeState', ...this.toolUpgradeState });
+          return;
+        }
+        // 模态确认期间可能用户又点了开始下载，执行前再次校验
+        if (this.luxRunner.isBusy()) {
+          this.toolUpgradeState = { tool, running: false, ok: false, text: '检测到下载任务已启动，本次升级已取消' };
+          this.post({ type: 'toolUpgradeState', ...this.toolUpgradeState });
+          return;
+        }
+
+        this.upgradingTool = tool;
+        this.toolUpgradeState = { tool, running: true, ok: true, text: '正在准备升级…' };
+        this.post({ type: 'toolUpgradeState', ...this.toolUpgradeState });
+
+        let lastStageAt = 0;
+        const onStage = (text) => {
+          const now = Date.now();
+          if (now - lastStageAt < 350) return;
+          lastStageAt = now;
+          this.toolUpgradeState = { tool, running: true, ok: true, text: String(text).slice(0, 110) };
+          this.post({ type: 'toolUpgradeState', ...this.toolUpgradeState });
+        };
+
+        try {
+          let result;
+          if (tool === 'lux') {
+            result = await upgradeLuxFlow({ goBin: getGoBin(), luxBinPath: (bEnv && bEnv.luxBin) || getLuxBin(), proxy: normalizeProxy(detectWindowsSystemProxy()), onStage });
+          } else if (tool === 'ytdlp') {
+            const pySpec = getPythonRunSpec();
+            result = await upgradeYtDlpFlow({ pythonBin: pySpec.bin, pythonPrefix: pySpec.prefixArgs, proxy: ytProxy, onStage });
+          } else {
+            result = await upgradeFfmpegFlow({ currentFfmpegPath: (getCachedYoutubeEnv().ffmpegBin || ''), proxy: ytProxy, onStage });
+          }
+
+          // 升级完成后刷新环境检测行（UI 展示新版本号）
+          const targetPlatform = tool === 'lux' ? 'bilibili' : 'youtube';
+          const newEnv = await (targetPlatform === 'youtube' ? checkYoutubeEnvAsync() : checkLocalEnvAsync());
+          this.post({ type: 'envStatus', platform: targetPlatform, env: newEnv });
+
+          this.toolUpgradeState = { tool, running: false, ok: true, text: result.message };
+          this.post({ type: 'toolUpgradeState', ...this.toolUpgradeState });
+          vscode.window.showInformationMessage('VideoStash 升级完成：' + result.message);
+        } catch (err) {
+          const msgText = err && err.message ? err.message : String(err);
+          this.toolUpgradeState = { tool, running: false, ok: false, text: msgText.slice(0, 180) };
+          this.post({ type: 'toolUpgradeState', ...this.toolUpgradeState });
+          vscode.window.showWarningMessage('VideoStash 升级失败：' + msgText.slice(0, 300));
+        } finally {
+          this.upgradingTool = '';
+        }
       },
       openBilibili: async () => {
         await vscode.env.openExternal(vscode.Uri.parse(this.adapters[this.platform].homeUrl));

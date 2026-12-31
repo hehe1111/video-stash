@@ -94,6 +94,13 @@ input.dir-input:disabled { opacity: 0.55; }
 .env-badge { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 5px; margin-right: 6px; flex-shrink: 0; font-family: inherit; font-weight: 700; font-size: 15px; line-height: 1; }
 .env-badge-ok { background: rgba(52,211,153,0.15); color: #34d399; }
 .env-badge-err { background: rgba(248,113,113,0.12); color: #f87171; }
+.tool-upgrade-area { margin-top: 10px; padding-top: 9px; border-top: 1px dashed rgba(255,255,255,0.06); }
+.tool-upgrade-btns { display: flex; flex-wrap: wrap; gap: 7px; }
+.tool-up-btn { padding: 4px 10px; font-size: 12px; border-radius: 7px; color: #38bdf8; border-color: rgba(56,189,248,0.28); background: rgba(56,189,248,0.07); }
+.tool-up-btn:not(:disabled):hover { background: rgba(56,189,248,0.15); }
+.tool-upgrade-status { margin-top: 7px; font-size: 12px; line-height: 1.45; color: #adbac7; word-break: break-word; }
+.tool-upgrade-status.ok { color: #34d399; }
+.tool-upgrade-status.err { color: #f87171; }
 
 /* 下载队列右侧 */
 .queue-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: nowrap; gap: 12px; height: 30px; margin-bottom: 12px; }

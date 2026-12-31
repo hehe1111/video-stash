@@ -137,7 +137,7 @@ export function formatEnvGoLine(env) {
 
 export function formatEnvLuxLine(env) {
   return env && env.luxInstalled
-    ? { text: '已安装', tone: 'ok' }
+    ? { text: (env.luxVersion && env.luxVersion !== 'v0.0.0') ? env.luxVersion : '已安装', tone: 'ok' }
     : { text: '未安装', tone: 'err' };
 }
 

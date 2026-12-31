@@ -10,6 +10,7 @@
   - `env-check.js`：本机 Go / Lux（B 站）与 Python / yt-dlp / ffmpeg（YouTube）环境检测（同步与异步共用候选配置）。
   - `cookie-store.js`：SecretStorage 读写封装（`createCookieStore` 支持按平台 key 隔离，B 站 `bilibili.cookie`、YouTube `youtube.cookie`）、B 站 Cookie 摘要与 `nav` 验证。
   - `cdp-login.js`：受控 Chrome 启动/复用、CDP 按站点域名抓取 Cookie、自动监听轮询与 Cookie 回灌（`getSite` 注入当前平台配置）。
+  - `updater.js`：全局组件升级（Lux `go install @master` 覆盖 GOPATH/bin、yt-dlp 通过 `pip install -U yt-dlp[default]` 对齐 EJS、FFmpeg 统一「下载 ZIP→解压→原地覆盖真实安装目录 / 未装则装托管目录并加 User PATH」，含备份回滚与 `go version -m` 真实模块版本读取）；纯 Node 无 `vscode` 依赖，可在 Node 直接单测。
   - `download-runner.js`：平台无关的全局严格串行队列内核（`DownloadRunner` + `killProcessTree`；所有平台下载/重试进同一 `queueTail`，同一时刻最多 1 个下载子进程；支持取消、暂停/继续、暂停全部）。
   - `adapters/lux-adapter.js` / `adapters/ytdlp-adapter.js`：平台适配器（环境判定、格式探测与选最高清、命令参数构造、进度解析、Cookie 处理、Cookie 验证；YouTube 走 Netscape `cookies.txt` 临时文件并支持 `--proxy`）。`lux-runner.js` 保留 `LuxRunner` 兼容包装。
   - `html-template.js`：读取 `src/panel.html` 并用 `split().join()` 替换纯占位符（禁止用含 `$` 未防护的字符串 replace 直接拼用户数据）。
@@ -28,6 +29,7 @@
   - `node --check` 检查所有后端/前端 `.js` 文件
   - `node tests/rules.test.js`（ESM 纯函数单测）
   - `node tests/serial-queue.test.js`（全局串行队列并发度与排队取消验证）
+  - `node tests/updater.test.js`（Lux/yt-dlp/FFmpeg 全局升级参数与覆盖回滚单测）
   - `node tests/webview.behavior.test.js`（本地 HTTP 加载原生 ESM 模块 + 真实 Chrome 行为回归测试；测试自带空闲端口选择与浏览器清理）
 - 安装本机验证：升 `package.json` 的 `version` → `npx --yes @vscode/vsce package --allow-missing-repository` → `code --install-extension <vsix>` → 提醒用户 **`Reload Window`**（VS Code 不重载会继续跑内存里的旧扩展代码）。
 - 保持项目目录下只保留最新版本的 `.vsix` 包（旧版清理掉）。

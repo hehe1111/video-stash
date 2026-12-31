@@ -109,6 +109,7 @@ const state = {
   isDownloading: false,
   isTaskBusy: false,
   cookieFetching: false,
+  toolUpgrade: INIT.toolUpgradeState || { tool: '', running: false, text: '', ok: true },
 };
 
 const send = (msg) => vscode.postMessage({ platform: state.platform, ...msg });
@@ -339,6 +340,25 @@ function render() {
   $('recheckSpin').style.display = state.envChecking ? 'inline-block' : 'none';
   $('recheckLabel').textContent = state.envChecking ? '检测中…' : '重新检测 ↻';
 
+  // 环境卡片底部：全局升级按钮（下载/排队/升级进行中禁用）
+  const up = state.toolUpgrade || { running: false, text: '', ok: true };
+  const upDisabled = locked || Boolean(up.running);
+  $('upgradeLuxBtn').style.display = isYt ? 'none' : 'inline-block';
+  $('upgradeYtDlpBtn').style.display = isYt ? 'inline-block' : 'none';
+  $('upgradeFfmpegBtn').style.display = isYt ? 'inline-block' : 'none';
+  const defaultTitles = {
+    upgradeLuxBtn: '通过 go install 重新编译并覆盖全局 lux.exe',
+    upgradeYtDlpBtn: '通过 pip 升级全局 yt-dlp[default]（含匹配的 EJS 组件）',
+    upgradeFfmpegBtn: '下载最新 FFmpeg 压缩包原地覆盖更新全局安装目录（未安装则安装并加入 PATH）',
+  };
+  for (const id of ['upgradeLuxBtn', 'upgradeYtDlpBtn', 'upgradeFfmpegBtn']) {
+    $(id).disabled = upDisabled;
+    $(id).title = locked ? '有任务正在下载或排队，全部完成或全部暂停后才能升级全局组件' : defaultTitles[id];
+  }
+  $('toolUpgradeStatus').style.display = up.text ? 'block' : 'none';
+  $('toolUpgradeStatus').className = 'tool-upgrade-status' + (up.text ? (up.ok === false ? ' err' : up.running ? '' : ' ok') : '');
+  $('toolUpgradeStatus').textContent = up.text || '';
+
   $('status').textContent = state.summaryText;
   $('verifyResult').textContent = state.verifyResult.text;
   $('verifyResult').className = state.verifyResult.tone;
@@ -372,6 +392,12 @@ function setState(patch) {
   render();
 }
 
+function startToolUpgrade(tool) {
+  if (isLocked(state) || (state.toolUpgrade && state.toolUpgrade.running)) return;
+  setState({ toolUpgrade: { tool, running: true, ok: true, text: '等待确认升级…' } });
+  send({ type: 'upgradeTool', tool });
+}
+
 function postCdpStatusLocal(text, ok) {
   setState({ cdpStatus: { text: 'CDP 状态：' + text, tone: ok ? 'ok' : '' } });
 }
@@ -389,6 +415,9 @@ const COMMAND_BINDINGS = [
   ['verifySaved', 'click', () => send({ type: 'verifySaved' })],
   ['copyLux', 'click', () => send({ type: 'copyLux' })],
   ['clearCookie', 'click', () => send({ type: 'clear' })],
+  ['upgradeLuxBtn', 'click', () => startToolUpgrade('lux')],
+  ['upgradeYtDlpBtn', 'click', () => startToolUpgrade('ytdlp')],
+  ['upgradeFfmpegBtn', 'click', () => startToolUpgrade('ffmpeg')],
   ['recheckEnvBtn', 'click', () => {
     setState({ envChecking: true });
     send({ type: 'recheckEnv' });
@@ -643,6 +672,9 @@ const messageHandlers = {
     linkList.clear();
     platformCache[state.platform].queueSnapshot = [];
     setState({ isDownloading: false, isTaskBusy: false });
+  },
+  toolUpgradeState(msg) {
+    setState({ toolUpgrade: { tool: msg.tool || '', running: Boolean(msg.running), text: msg.text || '', ok: msg.ok !== false } });
   },
   envChecking(msg) {
     if (msg.platform && msg.platform !== state.platform) return;

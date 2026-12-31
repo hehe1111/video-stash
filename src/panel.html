@@ -91,6 +91,14 @@
         <div class="kv-line"><span id="envLabel1">Go 运行时</span><span id="stGo" class="mono"></span></div>
         <div class="kv-line"><span id="envLabel2">Lux 下载引擎</span><span id="stLux" class="mono"></span></div>
         <div class="kv-line" id="envRow3" style="display:none" title="YouTube 高清画质需要 ffmpeg 合并音视频；未安装时自动回退单文件画质"><span>FFmpeg 合并</span><span id="stFfmpeg" class="mono"></span></div>
+        <div class="tool-upgrade-area" id="toolUpgradeArea">
+          <div class="tool-upgrade-btns">
+            <button type="button" id="upgradeLuxBtn" class="btn tool-up-btn" title="通过 go install 重新编译并覆盖全局 lux.exe">升级 Lux</button>
+            <button type="button" id="upgradeYtDlpBtn" class="btn tool-up-btn" style="display:none" title="通过 pip 升级全局 yt-dlp[default]（含匹配的 EJS 组件）">升级 yt-dlp</button>
+            <button type="button" id="upgradeFfmpegBtn" class="btn tool-up-btn" style="display:none" title="下载最新 FFmpeg 压缩包原地覆盖更新全局安装目录（未安装则安装并加入 PATH）">升级 FFmpeg</button>
+          </div>
+          <div class="tool-upgrade-status" id="toolUpgradeStatus" style="display:none"></div>
+        </div>
       </div>
     </div>
 

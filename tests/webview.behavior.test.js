@@ -252,6 +252,14 @@ const PAGE_TEST_SCRIPT = `(async function() {
   results.errorCardShowsReason = item0.querySelector('.task-meta').textContent.includes('触发 YouTube 人机验证风控');
   window.__sendFromExt({ type: 'itemStatus', id: item0.dataset.rowId, status: '' });
 
+  // 运行环境卡片升级按钮：B 站模式只显示「升级 Lux」，点击发 upgradeTool 消息，升级完成后恢复
+  results.biliUpgradeBtnVisibleOnly = $('upgradeLuxBtn').style.display !== 'none' && $('upgradeYtDlpBtn').style.display === 'none' && $('upgradeFfmpegBtn').style.display === 'none';
+  clearSent();
+  $('upgradeLuxBtn').click();
+  results.upgradeLuxMsgSent = Boolean(lastMsg('upgradeTool') && lastMsg('upgradeTool').tool === 'lux') && $('upgradeLuxBtn').disabled === true;
+  window.__sendFromExt({ type: 'toolUpgradeState', tool: 'lux', running: false, ok: true, text: '模拟升级成功' });
+  results.upgradeDoneRestoresAndShowsStatus = $('upgradeLuxBtn').disabled === false && $('toolUpgradeStatus').textContent === '模拟升级成功';
+
   // 9. 批量下载生命周期、锁定、状态图标、重试、终止、进度展示、结束解锁
   clearSent();
   $('downloadBtn').click();
@@ -260,6 +268,7 @@ const PAGE_TEST_SCRIPT = `(async function() {
   const rowId = item0.dataset.rowId;
 
   window.__sendFromExt({ type: 'downloadStart', totalCount: 1 });
+  results.upgradeBtnDisabledDuringDownload = $('upgradeLuxBtn').disabled === true;
   window.__sendFromExt({ type: 'downloadBusyState', busy: true });
   results.lockedDuringBusy = $('chooseDir').disabled && $('dirPathInput').disabled && $('addLinkBtn').disabled && $('downloadBtn').disabled;
   results.progressCardVisibleOnStart = item0.querySelector('.task-fill') !== null;
@@ -450,6 +459,11 @@ const PAGE_TEST_SCRIPT = `(async function() {
   window.__sendFromExt({ type: 'envStatus', platform: 'youtube', env: { platform: 'youtube', pythonInstalled: true, pythonVersion: 'Python 3.13.0', ytDlpInstalled: true, ytDlpVersion: '2026.12.12', ffmpegInstalled: true, ffmpegVersion: '2024-11-28' } });
   window.__sendFromExt({ type: 'summary', platform: 'youtube', summary: { saved: true, length: 900 }, verify: { tested: true, ok: true } });
   results.youtubeEnvAndCookieRendered = $('stGo').textContent.includes('Python 3.13.0') && $('stLux').textContent.includes('2026.12.12') && $('stFfmpeg').className === 'ok';
+  results.youtubeUpgradeBtnsVisible = $('upgradeLuxBtn').style.display === 'none' && $('upgradeYtDlpBtn').style.display !== 'none' && $('upgradeFfmpegBtn').style.display !== 'none';
+  clearSent();
+  $('upgradeYtDlpBtn').click();
+  results.upgradeYtDlpMsgSent = Boolean(lastMsg('upgradeTool') && lastMsg('upgradeTool').tool === 'ytdlp' && lastMsg('upgradeTool').platform === 'youtube');
+  window.__sendFromExt({ type: 'toolUpgradeState', tool: 'ytdlp', running: false, ok: true, text: '' });
   // 超长无空格版本串自动折行且不溢出卡片右边界，标签不折行
   window.__sendFromExt({ type: 'envStatus', platform: 'youtube', env: { platform: 'youtube', pythonInstalled: true, pythonVersion: 'Python 3.13.0', ytDlpInstalled: true, ytDlpVersion: '2026.12.12', ffmpegInstalled: true, ffmpegVersion: '2024-11-28-git-bc991ca048-full_build-www-gyan-dev-verylongsuffix' } });
   const envCardBox = document.querySelector('.left-env-card').getBoundingClientRect();
