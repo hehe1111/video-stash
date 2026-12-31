@@ -100,11 +100,10 @@ yt-dlp --proxy http://127.0.0.1:7890 --no-playlist --simulate -f "bestvideo+best
 yt-dlp --proxy http://127.0.0.1:7890 --cookies "C:/path/to/cookies.txt" --no-playlist -f "bestvideo+bestaudio/best" --js-runtimes node --remote-components ejs:github -J "https://www.youtube.com/watch?v=VIDEO_ID"
 ```
 
-### 本机历史环境参考（cdm 机器）
-- Python：`C:\applications\Python313\python.exe`（3.13.0），已安装 `yt_dlp_ejs` 包（但随包自带脚本版本可能滞后于 yt-dlp 要求）。
-- yt-dlp：`C:\applications\Python313\Scripts\yt-dlp.exe`（PATH 中可直接用 `yt-dlp`）。
-- ffmpeg：`C:\applications\ffmpeg\bin` 等已在 PATH（用于合并 `bestvideo+bestaudio`）。
-- 本地代理：`127.0.0.1:7890` 常驻监听，系统代理 `ProxyEnable=1` 指向它。
+### Windows 常见环境排障参考
+- **非默认路径安装的 Python**：如果 Python 装在 `C:\applications\Python313` 或 `%LOCALAPPDATA%\Programs\Python\Python313` 这类目录，pip 包装在对应解释器的 `Lib\site-packages`，`yt-dlp.exe` 在同级 `Scripts` 目录；可用 `where yt-dlp` 和 `where python` 确认命令行实际命中哪一份，避免「pip 装到了 A 环境、命令行跑的是 B 环境」。
+- **随 Python 包安装的 EJS 版本滞后**：若本机通过 pip 装过 `yt-dlp-ejs` 且版本低于当前 yt-dlp 要求，执行 `python -m pip install -U "yt-dlp[default]"` 可让两者对齐到官方锁定版本（插件「升级 yt-dlp」按钮即采用此方式）。
+- **本地代理常见端口**：Clash 常见 `7890`，v2rayN 常见 `10809`；不确定时先用本节前文的 `netstat` 命令确认本机实际监听端口。
 
 ---
 
