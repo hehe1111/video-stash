@@ -22,7 +22,7 @@ function getGoCandidates() {
 
 /** Lux 候选路径（跨机器通用，无用户名硬编码）：配置 > GOPATH 各路径 > 默认 ~/go/bin > PATH */
 function getLuxCandidates() {
-  const configuredLux = vscode.workspace.getConfiguration('luxBilibili').get('luxPath', '');
+  const configuredLux = vscode.workspace.getConfiguration('videoStash').get('luxPath', '');
   const luxExeName = process.platform === 'win32' ? 'lux.exe' : 'lux';
   const gopathEntries = (process.env.GOPATH || '')
     .split(path.delimiter)

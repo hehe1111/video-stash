@@ -2,7 +2,7 @@
   "name": "video-stash",
   "displayName": "VideoStash 视频下载",
   "description": "在 VS Code 中获取 Cookie 并调用本地下载工具保存视频",
-  "version": "0.15.4",
+  "version": "0.15.5",
   "publisher": "local",
   "type": "module",
   "engines": {
@@ -18,30 +18,38 @@
   "contributes": {
     "commands": [
       {
-        "command": "luxBilibili.open",
-        "title": "VideoStash: 打开控制面板"
+        "command": "videoStash.open",
+        "title": "VideoStash: 打开下载页"
       }
     ],
     "keybindings": [
       {
-        "command": "luxBilibili.open",
+        "command": "videoStash.open",
         "key": "ctrl+alt+l",
         "mac": "cmd+alt+l"
       }
     ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "videoStash.open",
+          "group": "navigation@5"
+        }
+      ]
+    },
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "lux-bilibili-activity",
+          "id": "video-stash-activity",
           "title": "VideoStash",
           "icon": "icon.svg"
         }
       ]
     },
     "views": {
-      "lux-bilibili-activity": [
+      "video-stash-activity": [
         {
-          "id": "luxBilibili.launcher",
+          "id": "videoStash.launcher",
           "name": "B 站 Cookie",
           "type": "webview"
         }
@@ -50,17 +58,17 @@
     "configuration": {
       "title": "VideoStash",
       "properties": {
-        "luxBilibili.chromePath": {
+        "videoStash.chromePath": {
           "type": "string",
           "default": "",
           "description": "Chrome 可执行文件路径（留空自动探测）"
         },
-        "luxBilibili.cdpPort": {
+        "videoStash.cdpPort": {
           "type": "number",
           "default": 9222,
           "description": "受控 Chrome 的 CDP 远程调试端口"
         },
-        "luxBilibili.luxPath": {
+        "videoStash.luxPath": {
           "type": "string",
           "default": "",
           "description": "Lux 可执行文件路径（留空自动按 luxPath 配置、GOPATH、~/go/bin、系统 PATH 顺序探测）"

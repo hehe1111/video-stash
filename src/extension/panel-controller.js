@@ -72,8 +72,8 @@ export class PanelController {
       return;
     }
     this.panel = vscode.window.createWebviewPanel(
-      'luxBilibiliPanel',
-      'B 站 Cookie 获取验证',
+      'videoStashPanel',
+      'VideoStash',
       vscode.ViewColumn.One,
       { enableScripts: true, retainContextWhenHidden: true }
     );

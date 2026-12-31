@@ -16,7 +16,7 @@ export class CdpLoginService {
   }
 
   getPort() {
-    return vscode.workspace.getConfiguration('luxBilibili').get('cdpPort', cdp.DEFAULT_PORT);
+    return vscode.workspace.getConfiguration('videoStash').get('cdpPort', cdp.DEFAULT_PORT);
   }
 
   isAlive() {
@@ -55,7 +55,7 @@ export class CdpLoginService {
   async openOrReuseAndEnsureLogin() {
     const port = this.getPort();
     const profileDir = path.join(this.context.globalStorageUri.fsPath, 'chrome-profile');
-    const customPath = vscode.workspace.getConfiguration('luxBilibili').get('chromePath', '');
+    const customPath = vscode.workspace.getConfiguration('videoStash').get('chromePath', '');
 
     if (await cdp.isCdpAlive(port)) {
       const { reused } = await cdp.openOrReuseBiliTab(port, BILI_URL);

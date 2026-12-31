@@ -6,8 +6,8 @@ export function activate(context) {
   const panelManager = new PanelController(context);
 
   context.subscriptions.push(
-    vscode.commands.registerCommand('luxBilibili.open', () => panelManager.open()),
-    vscode.window.registerWebviewViewProvider('luxBilibili.launcher', {
+    vscode.commands.registerCommand('videoStash.open', () => panelManager.open()),
+    vscode.window.registerWebviewViewProvider('videoStash.launcher', {
       resolveWebviewView(view) {
         view.webview.options = { enableScripts: true };
         view.webview.html = `<!DOCTYPE html><html><body style="font-family:var(--vscode-font-family);padding:10px">

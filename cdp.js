@@ -48,7 +48,7 @@ async function isCdpAlive(port = DEFAULT_PORT) {
 function launchBrowser({ port = DEFAULT_PORT, profileDir, url = 'https://www.bilibili.com/', customPath }) {
   const exe = findBrowserPath(customPath);
   if (!exe) {
-    throw new Error('未找到 Chrome/Edge 可执行文件，可在设置 luxBilibili.chromePath 中指定路径');
+    throw new Error('未找到 Chrome/Edge 可执行文件，可在设置 videoStash.chromePath 中指定路径');
   }
   fs.mkdirSync(profileDir, { recursive: true });
   const args = [
