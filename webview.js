@@ -81,11 +81,13 @@ function isLocked(stateObj) {
 // ---------- 链接卡片组件（队列只读，事件回调只更新状态并触发 render） ----------
 const rowCallbacks = {
   onDelete(id) {
+    // 运行中或排队中的行删除时，先通知后端取消对应任务，再移除卡片
+    const row = linkList.getRowsData().find((r) => r.id === id);
+    if (row && (row.taskStatus === 'running' || row.taskStatus === 'queued')) {
+      send({ type: 'cancelDownload', id });
+    }
     linkList.removeRow(id);
     render();
-  },
-  onCancel(id) {
-    send({ type: 'cancelDownload', id });
   },
   onPause(id) {
     send({ type: 'pauseDownload', id });
@@ -208,9 +210,11 @@ function render() {
   $('queueCountLabel').textContent = rowIds.length + ' 个任务';
   $('clearQueueBtn').disabled = rowIds.length === 0;
 
-  // 存在已暂停（含上次未下完恢复为暂停）的任务时显示「继续未完成任务」按钮
-  const pausedIds = linkList.getRowsData().filter((r) => r.taskStatus === 'paused').map((r) => r.id);
-  $('resumeAllPausedBtn').style.display = pausedIds.length > 0 ? 'inline-flex' : 'none';
+  // 批量控制按钮：全部开始 / 全部暂停 / 清空队列（常显，按可用性置灰）
+  const startableCount = rowsData.filter((r) => r.taskStatus !== 'done' && r.taskStatus !== 'running' && r.taskStatus !== 'queued').length;
+  const hasActiveRows = rowsData.some((r) => r.taskStatus === 'running' || r.taskStatus === 'queued');
+  $('startAllBtn').disabled = startableCount === 0 || !state.cookieSaved || !dirText;
+  $('pauseAllBtn').disabled = !hasActiveRows;
   schedulePersistQueue();
 }
 
@@ -255,9 +259,22 @@ const COMMAND_BINDINGS = [
   ['addLinkBtn', 'click', () => {
     addFromQuickInput();
   }],
-  ['resumeAllPausedBtn', 'click', () => {
-    const pausedIds = linkList.getRowsData().filter((r) => r.taskStatus === 'paused').map((r) => r.id);
-    pausedIds.forEach((id) => rowCallbacks.onResume(id));
+  ['startAllBtn', 'click', () => {
+    // 所有非完成且未在运行/排队的任务入全局串行队列下载（复用批量 download 消息）
+    const rows = linkList.getRowsData().filter((r) => r.taskStatus !== 'done' && r.taskStatus !== 'running' && r.taskStatus !== 'queued');
+    const dir = state.dir.trim();
+    if (rows.length === 0 || !dir || !state.cookieSaved) return;
+    rows.forEach((r) => linkList.setTaskStatus(r.id, 'queued'));
+    render();
+    send({ type: 'download', items: rows.map((r) => ({ id: r.id, url: r.value.trim() })), dir });
+  }],
+  ['pauseAllBtn', 'click', () => {
+    // 本地立即把运行/排队行切换为已暂停反馈，同时发后端杀停并取消后续排队
+    linkList.getRowsData().forEach((r) => {
+      if (r.taskStatus === 'running' || r.taskStatus === 'queued') linkList.setTaskStatus(r.id, 'paused');
+    });
+    setState({ isDownloading: false, isTaskBusy: false });
+    send({ type: 'pauseAllDownloads' });
   }],
   ['clearQueueBtn', 'click', () => {
     if (linkList.getRowIds().length === 0) return;

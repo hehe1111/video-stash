@@ -46,7 +46,7 @@ function thumbStyleFor(id) {
 }
 
 /**
- * 声明式只读任务卡片（链接只读，无输入框与清空按钮；保留 .link-item/.link-err/.del-btn/.cancel-btn/.status-col class 契约）
+ * 声明式只读任务卡片（链接只读，无输入框与清空按钮；保留 .link-item/.link-err/.del-btn/.pause-btn/.status-col class 契约）
  */
 function createRowComponent(id, seqNum, initialValue, handlers) {
   const rowState = {
@@ -59,7 +59,6 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
     formatText: '',
   };
   let renderedStatus = null;
-  let cancelPending = false;
   let pausePending = false;
 
   const seqBadge = h('div', { class: 'idx' }, String(seqNum).padStart(2, '0'));
@@ -77,22 +76,9 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
   const delBtn = h('button', {
     type: 'button',
     class: 'del-btn btn',
-    title: '删除该链接（填错请删除后重新添加）',
+    title: '删除该任务（若正在下载或排队，会先自动停止后台任务再移除）',
     onClick: () => handlers.onDelete(id),
   }, '删除');
-
-  const cancelBtn = h('button', {
-    type: 'button',
-    class: 'cancel-btn btn',
-    title: '终止该链接的下载',
-    disabled: true,
-    onClick: () => {
-      if ((rowState.taskStatus !== 'running' && rowState.taskStatus !== 'queued') || cancelPending) return;
-      cancelPending = true;
-      cancelBtn.disabled = true;
-      handlers.onCancel(id);
-    },
-  }, '终止');
 
   const pauseBtn = h('button', {
     type: 'button',
@@ -113,16 +99,16 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
 
   const pctEl = h('span', { class: 'task-pct' });
   const statusCol = h('div', { class: 'status-col', dataset: { status: '' } });
-  const sideEl = h('div', { class: 't-side' }, [pctEl, statusCol, pauseBtn, cancelBtn, delBtn]);
+  const sideEl = h('div', { class: 't-side' }, [pctEl, statusCol, pauseBtn, delBtn]);
 
   const root = h('div', { class: 'link-item', dataset: { rowId: id } }, [
     h('div', { class: 'link-row' }, [thumb, tInfo, sideEl]),
   ]);
 
   function renderStatusCol(taskStatus) {
-    // 删除按钮按行独立控制：只有该行正在下载中或排队中才禁删；已暂停/已完成/失败/已终止随时可删
-    delBtn.disabled = taskStatus === 'running' || taskStatus === 'queued';
-    if (taskStatus === 'paused' || (taskStatus !== 'running' && taskStatus !== 'queued')) pausePending = false;
+    // 删除按钮常显可点（运行中/排队中点击时会先通知后台取消任务再移除卡片）
+    delBtn.disabled = false;
+    pausePending = taskStatus === 'running' || taskStatus === 'queued' ? pausePending : false;
 
     // 暂停/继续按钮按状态切换文字与可用性
     pauseBtn.textContent = taskStatus === 'paused' ? '继续' : '暂停';
@@ -136,8 +122,6 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
       root.classList.toggle('running', taskStatus === 'running');
       root.classList.toggle('queued', taskStatus === 'queued');
       root.classList.toggle('paused', taskStatus === 'paused');
-
-      if (taskStatus !== 'running' && taskStatus !== 'queued') cancelPending = false;
 
       switch (taskStatus) {
         case 'paused':
@@ -162,7 +146,6 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
           statusCol.replaceChildren();
       }
     }
-    cancelBtn.disabled = (taskStatus !== 'running' && taskStatus !== 'queued') || cancelPending;
   }
 
   renderStatusCol('');
@@ -240,7 +223,6 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
     },
     render(vm) {
       if (vm.taskStatus !== undefined) {
-        if (rowState.taskStatus === 'running' && vm.taskStatus !== 'running') cancelPending = false;
         if (vm.taskStatus === 'running' && rowState.taskStatus !== 'running') rowState.percent = 0;
         rowState.taskStatus = vm.taskStatus;
       }

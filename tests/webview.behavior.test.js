@@ -256,7 +256,7 @@ const PAGE_TEST_SCRIPT = `(async function() {
 
   window.__sendFromExt({ type: 'downloadStart', totalCount: 1 });
   window.__sendFromExt({ type: 'downloadBusyState', busy: true });
-  results.lockedDuringBusy = $('chooseDir').disabled && $('dirPathInput').disabled && $('addLinkBtn').disabled && item0.querySelector('.del-btn').disabled && $('downloadBtn').disabled;
+  results.lockedDuringBusy = $('chooseDir').disabled && $('dirPathInput').disabled && $('addLinkBtn').disabled && $('downloadBtn').disabled;
   results.progressCardVisibleOnStart = item0.querySelector('.task-fill') !== null;
   results.logPanelRemoved = !$('dlLogFold') && !$('luxLog');
 
@@ -274,11 +274,8 @@ const PAGE_TEST_SCRIPT = `(async function() {
   // 排队中状态：显示「排队中」文本、不显示下载 spinner，且终止按钮可点击取消
   window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'queued' });
   results.queuedShowsTextNotSpinner = item0.querySelector('.task-pct').textContent === '排队中' && item0.querySelector('.status-col .spinner') === null && item0.classList.contains('queued');
-  clearSent();
-  item0.querySelector('.cancel-btn').click();
-  results.queuedCancelMsgSent = Boolean(lastMsg('cancelDownload') && lastMsg('cancelDownload').id === rowId);
-  window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'cancelled' });
-  results.queuedCancelToCancelledOk = item0.querySelector('.task-pct').textContent !== '排队中' && Boolean(item0.querySelector('.retry-btn'));
+  // 终止按钮已移除；排队中行点「删除」会自动发 cancelDownload 并移除卡片
+  results.cancelBtnRemoved = !document.querySelector('.cancel-btn');
   window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'running', percent: 73.26 });
 
   // 暂停与继续按钮：下载中可点暂停，暂停后显示「继续」且删除可点，点继续发 resumeDownload
@@ -293,17 +290,9 @@ const PAGE_TEST_SCRIPT = `(async function() {
   pauseBtn.click();
   results.resumeMsgSent = Boolean(lastMsg('resumeDownload') && lastMsg('resumeDownload').id === rowId);
 
-  // 下载中终止按钮可用，点击发 cancelDownload
-  window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'running', percent: 73.26 });
-  const cancelBtn = item0.querySelector('.cancel-btn');
-  clearSent();
-  cancelBtn.click();
-  results.cancelMsgSent = Boolean(lastMsg('cancelDownload') && lastMsg('cancelDownload').id === rowId);
-  results.cancelBtnDisabledAfterClick = cancelBtn.disabled === true;
-
   // cancelled 状态：显示重试图标
   window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'cancelled' });
-  results.cancelledHasRetryBtn = Boolean(item0.querySelector('.retry-btn')) && !item0.querySelector('.cancel-btn').disabled === false;
+  results.cancelledHasRetryBtn = Boolean(item0.querySelector('.retry-btn'));
 
   // 重试按钮触发 retryOne
   clearSent();
@@ -318,6 +307,28 @@ const PAGE_TEST_SCRIPT = `(async function() {
   window.__sendFromExt({ type: 'downloadEnd', successCount: 1, failCount: 0, cancelCount: 1 });
   results.unlockedAfterDownloadEnd = !$('chooseDir').disabled && !$('dirPathInput').disabled && !$('addLinkBtn').disabled && !item0.querySelector('.del-btn').disabled && !$('downloadBtn').disabled;
   results.endMetaOk = item0.querySelector('.task-meta').textContent.includes('已完成');
+
+  // 解锁后测试：排队中 / 运行中的行点「删除」会自动发 cancelDownload 通知后台停止并移除卡片
+  window.__sendFromExt({ type: 'downloadBusyState', busy: false });
+  $('quickLinkInput').value = 'https://b23.tv/temp-delete-queued';
+  $('addLinkBtn').click();
+  let tempRow = document.querySelectorAll('.link-item')[1];
+  const tempRowId = tempRow.dataset.rowId;
+  window.__sendFromExt({ type: 'itemStatus', id: tempRowId, status: 'queued' });
+  clearSent();
+  tempRow.querySelector('.del-btn').click();
+  results.queuedCancelMsgSent = Boolean(lastMsg('cancelDownload') && lastMsg('cancelDownload').id === tempRowId);
+  results.queuedCancelToCancelledOk = document.querySelectorAll('.link-item').length === 1;
+
+  $('quickLinkInput').value = 'https://b23.tv/temp-delete-running';
+  $('addLinkBtn').click();
+  const runRow = document.querySelectorAll('.link-item')[1];
+  const runRowId = runRow.dataset.rowId;
+  window.__sendFromExt({ type: 'itemStatus', id: runRowId, status: 'running', percent: 20 });
+  clearSent();
+  runRow.querySelector('.del-btn').click();
+  results.cancelMsgSent = Boolean(lastMsg('cancelDownload') && lastMsg('cancelDownload').id === runRowId);
+  results.cancelBtnDisabledAfterClick = document.querySelectorAll('.link-item').length === 1;
 
   // envOk=false 时下载禁用
   window.__sendFromExt({ type: 'envStatus', env: { goInstalled: false, luxInstalled: true } });
@@ -339,20 +350,24 @@ const PAGE_TEST_SCRIPT = `(async function() {
   await sleep(1150);
   results.snapshotPersistSent = Boolean(lastMsg('saveQueueSnapshot') && Array.isArray(lastMsg('saveQueueSnapshot').items));
 
-  // 快照恢复与「继续未完成任务」按钮：有 paused 行时显示，点击把所有 paused 行发 resumeDownload
+  // 批量「全部开始」「全部暂停」：未完成项入批量下载，活跃行可一键全部暂停
   window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'paused' });
   $('quickLinkInput').value = 'https://b23.tv/resume-second';
   $('addLinkBtn').click();
-  const secondId = document.querySelectorAll('.link-item')[1].dataset.rowId;
+  const secondRow = document.querySelectorAll('.link-item')[1];
+  const secondId = secondRow.dataset.rowId;
   window.__sendFromExt({ type: 'itemStatus', id: secondId, status: 'paused' });
-  const resumeAllBtn = $('resumeAllPausedBtn');
-  const wasVisibleBeforeClick = resumeAllBtn.style.display !== 'none';
+  const startAllBtn = $('startAllBtn');
+  const startEnabledBefore = !startAllBtn.disabled;
   clearSent();
-  resumeAllBtn.click();
-  const resumeSentIds = window.__sent.filter((m) => m.type === 'resumeDownload').map((m) => m.id);
-  results.resumeAllPausedWorks = wasVisibleBeforeClick && resumeSentIds.includes(rowId) && resumeSentIds.includes(secondId) && resumeSentIds.length === 2;
-  // 清理第二条测试行（先转为可删除状态），保留 item0 继续后续断言
-  window.__sendFromExt({ type: 'itemStatus', id: secondId, status: 'cancelled' });
+  startAllBtn.click();
+  const lastDl = lastMsg('download');
+  results.resumeAllPausedWorks = startEnabledBefore && Boolean(lastDl && lastDl.items.length === 2);
+  // 此时两行在本地已置为 queued（活跃中），点击「全部暂停」
+  clearSent();
+  $('pauseAllBtn').click();
+  results.pauseAllBtnOk = Boolean(lastMsg('pauseAllDownloads')) && item0.querySelector('.pause-btn').textContent === '继续' && item0.querySelector('.pause-btn').disabled === false;
+  // 清理第二条测试行，保留 item0
   document.querySelectorAll('.link-item')[1].querySelector('.del-btn').click();
 
   // 删除按钮按行独立：其他任务下载中，已完成行的删除按钮仍可点击

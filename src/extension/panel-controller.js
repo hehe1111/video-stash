@@ -334,6 +334,9 @@ export class PanelController {
         this.postCdpStatus(`开始下载 ${items.length} 个视频，输出目录：${dir}`, true);
         await this.luxRunner.runBatch(items, dir, cookie);
       },
+      pauseAllDownloads: async () => {
+        this.luxRunner.pauseAll();
+      },
       pauseDownload: async (msg) => {
         if (this.luxRunner.pause(msg.id)) {
           this.postCdpStatus('已发送暂停指令，正在停止该任务并保留进度…');

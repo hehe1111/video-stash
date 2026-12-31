@@ -89,7 +89,8 @@
       <div class="queue-head">
         <div class="queue-title-wrap"><span class="title">下载队列</span><div id="dedupeNotice" class="dedupe-notice" style="display:none" aria-live="polite">有重复链接，已自动去重</div></div>
         <div class="queue-head-right">
-          <button type="button" id="resumeAllPausedBtn" class="btn resume-all-btn" style="display:none" title="将所有已暂停/未完成的任务排入队列继续断点下载">继续未完成任务</button>
+          <button type="button" id="startAllBtn" class="btn start-all-btn" title="开始队列中所有未完成任务（已完成项自动跳过，严格串行）">全部开始</button>
+          <button type="button" id="pauseAllBtn" class="btn pause-all-btn" title="暂停所有正在下载和排队的任务（保留进度）">全部暂停</button>
           <button type="button" id="clearQueueBtn" class="btn clear-queue-btn" title="清空全部队列（若有正在下载任务会先询问确认并终止）">清空队列</button>
           <span class="desc" id="queueCountLabel">0 个任务</span>
         </div>
