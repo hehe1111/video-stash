@@ -2,7 +2,7 @@
   "name": "video-stash",
   "displayName": "VideoStash 视频下载",
   "description": "在 VS Code 中获取 Cookie 并调用本地下载工具保存视频",
-  "version": "0.15.5",
+  "version": "0.15.6",
   "publisher": "local",
   "type": "module",
   "engines": {
@@ -22,18 +22,11 @@
         "title": "VideoStash: 打开下载页"
       }
     ],
-    "keybindings": [
-      {
-        "command": "videoStash.open",
-        "key": "ctrl+alt+l",
-        "mac": "cmd+alt+l"
-      }
-    ],
     "menus": {
       "editor/context": [
         {
           "command": "videoStash.open",
-          "group": "navigation@5"
+          "group": "zzzVideoStash@1"
         }
       ]
     },

@@ -11,7 +11,7 @@ export function activate(context) {
       resolveWebviewView(view) {
         view.webview.options = { enableScripts: true };
         view.webview.html = `<!DOCTYPE html><html><body style="font-family:var(--vscode-font-family);padding:10px">
-          <p>Cookie 验证面板会自动在右侧/主编辑区打开。快捷键：Ctrl+Alt+L</p>
+          <p>下载面板会自动在主编辑区打开。</p>
         </body></html>`;
         setTimeout(() => panelManager.open(), 200);
       }

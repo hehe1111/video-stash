@@ -9,7 +9,7 @@ npx @vscode/vsce package --allow-missing-repository
 code --install-extension video-stash-0.15.4.vsix
 ```
 
-安装或升级后请在 VS Code 中执行 `Developer: Reload Window`（重载窗口），快捷键 `Ctrl+Alt+L` 或左侧活动栏图标打开面板。
+安装或升级后请在 VS Code 中执行 `Developer: Reload Window`（重载窗口）。可通过左侧活动栏 VideoStash 图标、命令面板 `VideoStash: 打开下载页` 或编辑器右键菜单打开面板（未配置快捷键）。
 
 ## 开发与测试
 
