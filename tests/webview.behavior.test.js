@@ -281,7 +281,20 @@ const PAGE_TEST_SCRIPT = `(async function() {
   results.queuedCancelToCancelledOk = item0.querySelector('.task-pct').textContent !== '排队中' && Boolean(item0.querySelector('.retry-btn'));
   window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'running', percent: 73.26 });
 
+  // 暂停与继续按钮：下载中可点暂停，暂停后显示「继续」且删除可点，点继续发 resumeDownload
+  const pauseBtn = item0.querySelector('.pause-btn');
+  results.pauseBtnEnabledWhenRunning = pauseBtn && pauseBtn.disabled === false && pauseBtn.textContent === '暂停';
+  clearSent();
+  pauseBtn.click();
+  results.pauseMsgSent = Boolean(lastMsg('pauseDownload') && lastMsg('pauseDownload').id === rowId);
+  window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'paused' });
+  results.pausedShowsResumeAndDeletable = pauseBtn.textContent === '继续' && pauseBtn.disabled === false && item0.querySelector('.del-btn').disabled === false && item0.querySelector('.task-meta').textContent.includes('已暂停');
+  clearSent();
+  pauseBtn.click();
+  results.resumeMsgSent = Boolean(lastMsg('resumeDownload') && lastMsg('resumeDownload').id === rowId);
+
   // 下载中终止按钮可用，点击发 cancelDownload
+  window.__sendFromExt({ type: 'itemStatus', id: rowId, status: 'running', percent: 73.26 });
   const cancelBtn = item0.querySelector('.cancel-btn');
   clearSent();
   cancelBtn.click();

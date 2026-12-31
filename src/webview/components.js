@@ -60,6 +60,7 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
   };
   let renderedStatus = null;
   let cancelPending = false;
+  let pausePending = false;
 
   const seqBadge = h('div', { class: 'idx' }, String(seqNum).padStart(2, '0'));
   const tagBadge = h('div', { class: 'tag' }, 'BV');
@@ -93,26 +94,55 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
     },
   }, '终止');
 
+  const pauseBtn = h('button', {
+    type: 'button',
+    class: 'pause-btn btn',
+    title: '暂停下载（保留进度可继续）',
+    disabled: true,
+    onClick: () => {
+      if (pausePending) return;
+      if (rowState.taskStatus === 'paused') {
+        handlers.onResume(id);
+      } else if (rowState.taskStatus === 'running' || rowState.taskStatus === 'queued') {
+        pausePending = true;
+        pauseBtn.disabled = true;
+        handlers.onPause(id);
+      }
+    },
+  }, '暂停');
+
   const pctEl = h('span', { class: 'task-pct' });
   const statusCol = h('div', { class: 'status-col', dataset: { status: '' } });
-  const sideEl = h('div', { class: 't-side' }, [pctEl, statusCol, cancelBtn, delBtn]);
+  const sideEl = h('div', { class: 't-side' }, [pctEl, statusCol, pauseBtn, cancelBtn, delBtn]);
 
   const root = h('div', { class: 'link-item', dataset: { rowId: id } }, [
     h('div', { class: 'link-row' }, [thumb, tInfo, sideEl]),
   ]);
 
   function renderStatusCol(taskStatus) {
-    // 删除按钮按行独立控制：只有该行正在下载中或排队中才禁删；已完成/失败/已终止随时可删
+    // 删除按钮按行独立控制：只有该行正在下载中或排队中才禁删；已暂停/已完成/失败/已终止随时可删
     delBtn.disabled = taskStatus === 'running' || taskStatus === 'queued';
+    if (taskStatus === 'paused' || (taskStatus !== 'running' && taskStatus !== 'queued')) pausePending = false;
+
+    // 暂停/继续按钮按状态切换文字与可用性
+    pauseBtn.textContent = taskStatus === 'paused' ? '继续' : '暂停';
+    pauseBtn.title = taskStatus === 'paused' ? '继续下载（断点续传）' : '暂停下载（保留进度可继续）';
+    pauseBtn.classList.toggle('is-resume', taskStatus === 'paused');
+    pauseBtn.disabled = (taskStatus !== 'running' && taskStatus !== 'queued' && taskStatus !== 'paused') || pausePending;
+
     if (renderedStatus !== taskStatus) {
       renderedStatus = taskStatus;
       statusCol.dataset.status = taskStatus || '';
       root.classList.toggle('running', taskStatus === 'running');
       root.classList.toggle('queued', taskStatus === 'queued');
+      root.classList.toggle('paused', taskStatus === 'paused');
 
       if (taskStatus !== 'running' && taskStatus !== 'queued') cancelPending = false;
 
       switch (taskStatus) {
+        case 'paused':
+          statusCol.replaceChildren(iconSvg('pause'));
+          break;
         case 'queued':
           statusCol.replaceChildren(iconSvg('clock'));
           break;
@@ -139,7 +169,17 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
 
   function renderMetaAndProgress() {
     const st = rowState.taskStatus;
-    pctEl.className = 'task-pct' + (st === 'queued' ? ' is-queued' : '');
+    pctEl.className = 'task-pct' + (st === 'queued' ? ' is-queued' : st === 'paused' ? ' is-paused' : '');
+
+    if (st === 'paused') {
+      fillEl.style.width = (typeof rowState.percent === 'number' ? Math.min(100, Math.max(0, rowState.percent)) : 0) + '%';
+      pctEl.textContent = '已暂停';
+      tagBadge.textContent = '暂停';
+      metaEl.replaceChildren(
+        h('span', { style: { color: '#fbbf24' }, text: '⏸ 已暂停（进度已保存，点击「继续」断点续传）' + (rowState.sizeText ? ' · ' + rowState.sizeText : '') })
+      );
+      return;
+    }
 
     if (st === 'queued') {
       fillEl.style.width = '0%';
@@ -222,6 +262,8 @@ export function createLinkList(container, baseHandlers) {
       const comp = createRowComponent(id, seq, initialValue, {
         onDelete: handleFor('onDelete'),
         onCancel: handleFor('onCancel'),
+        onPause: handleFor('onPause'),
+        onResume: handleFor('onResume'),
         onRetry: handleFor('onRetry'),
       });
       rows.set(id, comp);

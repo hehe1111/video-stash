@@ -192,9 +192,24 @@ export class LuxRunner {
     return hit;
   }
 
+  /** 暂停指定任务（排队中的标记跳过不下载，运行中的杀进程树保留 .download 临时文件供续传） */
+  pause(id) {
+    const key = String(id || '');
+    let hit = false;
+    for (const t of this.activeTasks) {
+      if (t.id === key && !t.paused) {
+        t.paused = true;
+        hit = true;
+        if (t.activeChild && t.activeChild.pid) killProcessTree(t.activeChild.pid);
+        if (!t.started) this.postItemStatus(t.id, 'paused');
+      }
+    }
+    return hit;
+  }
+
   /** 单条任务入全局串行队列（唯一执行入口） */
   enqueueOne(id, url, dir, cookie, label = '') {
-    const task = { id: String(id), cancelled: false, started: false, activeChild: null };
+    const task = { id: String(id), cancelled: false, paused: false, started: false, activeChild: null };
     this.activeTasks.add(task);
     this.pushBusyState();
     // 排队中先给 queued 状态（显示排队中而非下载 loading），真正轮到执行时 runSingle 才推 running
@@ -205,6 +220,10 @@ export class LuxRunner {
         if (task.cancelled) {
           this.postItemStatus(task.id, 'cancelled');
           return 'cancelled';
+        }
+        if (task.paused) {
+          this.postItemStatus(task.id, 'paused');
+          return 'paused';
         }
         task.started = true;
         this.runningIds.add(task.id);
@@ -242,15 +261,16 @@ export class LuxRunner {
     );
 
     return Promise.all(promises).then((results) => {
-      let okCount = 0, failCount = 0, cancelCount = 0;
+      let okCount = 0, failCount = 0, cancelCount = 0, pausedCount = 0;
       for (const r of results) {
         if (r === 'done') okCount++;
         else if (r === 'cancelled') cancelCount++;
+        else if (r === 'paused') pausedCount++;
         else failCount++;
       }
-      this.post({ type: 'downloadEnd', successCount: okCount, failCount, cancelCount });
+      this.post({ type: 'downloadEnd', successCount: okCount, failCount, cancelCount, pausedCount });
       this.pushBusyState();
-      return { okCount, failCount, cancelCount };
+      return { okCount, failCount, cancelCount, pausedCount };
     });
   }
 
@@ -312,6 +332,13 @@ export class LuxRunner {
       return 'cancelled';
     };
 
+    const finishPaused = () => {
+      task.activeChild = null;
+      self.postItemStatus(id, 'paused', info.percent || undefined, info);
+      appendNote(`>>> 已暂停下载（进度已保留，可点击继续断点续传）：${url}`);
+      return 'paused';
+    };
+
     const execFlow = async () => {
       self.postItemStatus(id, 'running', info.percent, info);
       appendNote(`>>> 正在解析视频格式${label ? `（${label}）` : ''}: ${url}`);
@@ -319,6 +346,7 @@ export class LuxRunner {
 
       const probe = await probeLuxStreams(luxBin, cookie, url, (c) => { task.activeChild = c; }, this.spawnImpl);
       if (task.cancelled) return finishCancelled();
+      if (task.paused) return finishPaused();
 
       let best = null;
       if (probe.ok && probe.streams.length > 0) {
@@ -337,6 +365,8 @@ export class LuxRunner {
       }
 
       if (task.cancelled) return finishCancelled();
+      if (task.paused) return finishPaused();
+      if (task.paused) return finishPaused();
       appendNote(`>>> lux 开始下载${label ? `（${label}）` : ''}: ${url}`);
 
       return new Promise((resolveTask) => {
@@ -360,10 +390,13 @@ export class LuxRunner {
         };
 
         child.on('error', (err) => {
-          finish(task.cancelled ? 'cancelled' : 'error', task.cancelled ? `>>> 已终止下载（用户取消）：${url}` : `>>> 启动 lux 失败：${err.message}`);
+          const st = task.cancelled ? 'cancelled' : task.paused ? 'paused' : 'error';
+          const msg = task.cancelled ? `>>> 已终止下载（用户取消）：${url}` : task.paused ? `>>> 已暂停下载（进度已保留）：${url}` : `>>> 启动 lux 失败：${err.message}`;
+          finish(st, msg);
         });
         child.on('close', (code) => {
           if (task.cancelled) finish('cancelled', `>>> 已终止下载（用户取消，已下载分片保留可重试续传）：${url}`);
+          else if (task.paused) finish('paused', `>>> 已暂停下载（进度已保留，点击「继续」断点续传）：${url}`);
           else if (code === 0) finish('done', `>>> 下载完成：${url}`);
           else finish('error', `>>> 下载失败（exit code=${code}）：${url}，可点击该行右侧重试图标重试`);
         });

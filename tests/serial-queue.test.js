@@ -131,7 +131,56 @@ async function main() {
   assert.strictEqual(res3.cancelCount, 3, '3 个任务全部计入取消');
   assert.strictEqual(runner.isBusy(), false, 'cancelAll 后队列最终空闲');
 
-  console.log(`serial-queue.test.js: all passed（串行并发=1，排队取消零偷跑，cancelAll 全清有效）`);
+  // 4. 暂停与继续（运行中暂停不卡后续队列，恢复可继续；排队中暂停不启动子进程）
+  const slowTimeline = path.join(tmp, 'slow-timeline.log');
+  const slowLuxFile = path.join(tmp, 'slow-lux.mjs');
+  fs.writeFileSync(slowLuxFile, [
+    "import fs from 'node:fs';",
+    `const log = ${JSON.stringify(slowTimeline)};`,
+    "const args = process.argv.slice(2);",
+    "const url = args[args.length - 1];",
+    "const tag = url.split('/').pop();",
+    "if (args.includes('-i')) { console.log(' Site: test\\n     [80-7] ---\\n     Quality: 高清 1080P avc1\\n'); process.exit(0); }",
+    "fs.appendFileSync(log, 'START ' + tag + ' ' + Date.now() + '\\n');",
+    "setTimeout(() => { fs.appendFileSync(log, 'END ' + tag + ' ' + Date.now() + '\\n'); process.exit(0); }, 600);",
+  ].join('\n'));
+  const slowSpawn = (cmd, args, opts) => nodeSpawn(process.execPath, [slowLuxFile, ...args], opts);
+
+  const posts4 = [];
+  const pRunner = new LuxRunner({ post: (m) => posts4.push(m), getLuxBin: () => 'slow-lux', spawnImpl: slowSpawn });
+
+  // 场景 A：任务 A 运行中暂停，后续任务 B 继续下载完成
+  const batchP = pRunner.runBatch(
+    [
+      { id: 'pA', url: 'https://www.bilibili.com/video/BVpa' },
+      { id: 'pB', url: 'https://www.bilibili.com/video/BVpb' },
+    ],
+    outDir,
+    'cookie'
+  );
+  await new Promise((r) => setTimeout(r, 180)); // 等 A 已开始下载
+  assert.strictEqual(pRunner.pause('pA'), true, '运行中的任务应可暂停');
+  const resP = await batchP;
+  assert.strictEqual(resP.pausedCount, 1, 'A 应计入已暂停');
+  assert.strictEqual(resP.okCount, 1, 'A 暂停后后续任务 B 应继续下载完成而不被卡住');
+  assert.ok(posts4.some((m) => m.type === 'itemStatus' && m.id === 'pA' && m.status === 'paused'), '应推送 paused 状态给前端');
+
+  // 点「继续」恢复 A，应重新入串行队列跑完
+  const resumeRes = await pRunner.runRetry('pA', 'https://www.bilibili.com/video/BVpa', outDir, 'cookie');
+  assert.strictEqual(resumeRes, 'done', '暂停后的任务继续应能完整跑完');
+
+  // 场景 B：排队中暂停不启动子进程
+  const blocker = pRunner.runRetry('blocker', 'https://www.bilibili.com/video/BVblock', outDir, 'cookie');
+  await new Promise((r) => setTimeout(r, 80));
+  const waitingP = pRunner.runRetry('pWait', 'https://www.bilibili.com/video/BVpwait', outDir, 'cookie');
+  assert.strictEqual(pRunner.pause('pWait'), true, '排队中的任务应可暂停');
+  const [blockRes, waitRes] = await Promise.all([blocker, waitingP]);
+  assert.strictEqual(blockRes, 'done');
+  assert.strictEqual(waitRes, 'paused', '排队中暂停的任务 Promise 应返回 paused');
+  const slowLogs = fs.readFileSync(slowTimeline, 'utf8').trim().split('\n');
+  assert.ok(!slowLogs.some((l) => l.startsWith('START BVpwait')), '排队被暂停的任务绝不能启动子进程');
+
+  console.log(`serial-queue.test.js: all passed（串行并发=1，取消与清空有效，暂停/继续与队列让位验证通过）`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

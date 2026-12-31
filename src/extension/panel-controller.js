@@ -126,6 +126,24 @@ export class PanelController {
     const ctx = this.context;
     const store = this.cookieStore;
 
+    // 重试与暂停后继续共用：重新入全局串行队列执行，命中 .download 自动断点续传
+    const runSingleAgain = async (msg) => {
+      const env = checkLocalEnvSync();
+      if (!env.goInstalled || !env.luxInstalled) {
+        vscode.window.showWarningMessage('本机缺少 Go 或 Lux，无法下载');
+        this.post({ type: 'itemStatus', id: msg.id, status: 'error' });
+        return;
+      }
+      const cookie = await store.getRaw();
+      const dir = String(msg.dir || '').trim();
+      const url = String(msg.url || '').trim();
+      if (!cookie || !dir || !url || !msg.id) {
+        this.post({ type: 'itemStatus', id: msg.id, status: 'error' });
+        return;
+      }
+      await this.luxRunner.runRetry(String(msg.id), url, dir, cookie);
+    };
+
     return {
       ready: async () => {
         this.post({ type: 'envStatus', env: checkLocalEnvSync() });
@@ -263,22 +281,13 @@ export class PanelController {
         this.postCdpStatus(`开始下载 ${items.length} 个视频，输出目录：${dir}`, true);
         await this.luxRunner.runBatch(items, dir, cookie);
       },
-      retryOne: async (msg) => {
-        const env = checkLocalEnvSync();
-        if (!env.goInstalled || !env.luxInstalled) {
-          vscode.window.showWarningMessage('本机缺少 Go 或 Lux，无法重试下载');
-          this.post({ type: 'itemStatus', id: msg.id, status: 'error' });
-          return;
+      pauseDownload: async (msg) => {
+        if (this.luxRunner.pause(msg.id)) {
+          this.postCdpStatus('已发送暂停指令，正在停止该任务并保留进度…');
         }
-        const cookie = await store.getRaw();
-        const dir = String(msg.dir || '').trim();
-        const url = String(msg.url || '').trim();
-        if (!cookie || !dir || !url || !msg.id) {
-          this.post({ type: 'itemStatus', id: msg.id, status: 'error' });
-          return;
-        }
-        await this.luxRunner.runRetry(String(msg.id), url, dir, cookie);
       },
+      retryOne: runSingleAgain,
+      resumeDownload: runSingleAgain,
       importCookieFile: async () => {
         const picked = await vscode.window.showOpenDialog({
           title: '选择之前保存的 Cookie 文件（纯文本，一行 Cookie 字符串）',

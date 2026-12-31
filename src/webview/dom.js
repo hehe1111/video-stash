@@ -98,6 +98,10 @@ const ICON_SPECS = {
     svg: { width: 14, height: 14, viewBox: '0 0 16 16', fill: '#999', title: '已终止' },
     shapes: [{ tag: 'rect', attrs: { x: 3.5, y: 3.5, width: 9, height: 9, rx: 1 } }],
   },
+  pause: {
+    svg: { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: '#fbbf24', 'stroke-width': 2.6, 'stroke-linecap': 'round', title: '已暂停' },
+    shapes: [{ tag: 'path', attrs: { d: 'M8.5 5.5v13M15.5 5.5v13' } }],
+  },
   clock: {
     svg: { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: '#f59e0b', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', title: '排队中' },
     shapes: [

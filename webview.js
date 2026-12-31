@@ -87,6 +87,17 @@ const rowCallbacks = {
   onCancel(id) {
     send({ type: 'cancelDownload', id });
   },
+  onPause(id) {
+    send({ type: 'pauseDownload', id });
+  },
+  onResume(id) {
+    const url = linkList.getInputValue(id).trim();
+    const dir = state.dir.trim();
+    if (!url || !dir) return;
+    linkList.setTaskStatus(id, 'queued');
+    render();
+    send({ type: 'resumeDownload', id, url, dir });
+  },
   onRetry(id) {
     const url = linkList.getInputValue(id).trim();
     const dir = state.dir.trim();
