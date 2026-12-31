@@ -1,8 +1,8 @@
 {
-  "name": "lux-bilibili",
-  "displayName": "Lux Bilibili Cookie",
-  "description": "验证在 VS Code 中获取 B 站 Cookie，并传给 Lux 下载",
-  "version": "0.15.3",
+  "name": "video-stash",
+  "displayName": "VideoStash 视频下载",
+  "description": "在 VS Code 中获取 Cookie 并调用本地下载工具保存视频",
+  "version": "0.15.4",
   "publisher": "local",
   "type": "module",
   "engines": {
@@ -19,7 +19,7 @@
     "commands": [
       {
         "command": "luxBilibili.open",
-        "title": "Lux: 打开 B 站 Cookie 面板"
+        "title": "VideoStash: 打开控制面板"
       }
     ],
     "keybindings": [
@@ -33,7 +33,7 @@
       "activitybar": [
         {
           "id": "lux-bilibili-activity",
-          "title": "Lux Bilibili",
+          "title": "VideoStash",
           "icon": "icon.svg"
         }
       ]
@@ -48,7 +48,7 @@
       ]
     },
     "configuration": {
-      "title": "Lux Bilibili",
+      "title": "VideoStash",
       "properties": {
         "luxBilibili.chromePath": {
           "type": "string",
