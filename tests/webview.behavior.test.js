@@ -313,6 +313,27 @@ const PAGE_TEST_SCRIPT = `(async function() {
   results.unlockedAfterDownloadEnd = !$('chooseDir').disabled && !$('dirPathInput').disabled && !$('addLinkBtn').disabled && !item0.querySelector('.del-btn').disabled && !$('downloadBtn').disabled;
   results.endMetaOk = item0.querySelector('.task-meta').textContent.includes('已完成');
 
+  // 「开始下载」自动跳过已完成的 done 行：只提交未完成项入队，done 行保持绿勾不闪 loading
+  $('quickLinkInput').value = 'https://b23.tv/skip-done-new-task';
+  $('addLinkBtn').click();
+  const newCard = Array.from(document.querySelectorAll('.link-item')).find((el) => el !== item0);
+  const newCardId = newCard.dataset.rowId;
+  clearSent();
+  $('downloadBtn').click();
+  const partialDlMsg = lastMsg('download');
+  results.startDownloadSkipsDoneRows = Boolean(partialDlMsg && partialDlMsg.items.length === 1 && partialDlMsg.items[0].id === newCardId)
+    && item0.querySelector('.task-meta').textContent.includes('已完成')
+    && item0.querySelector('.status-col .spinner') === null
+    && !item0.querySelector('.task-meta').textContent.includes('排队中');
+  // 清理新增临时行并恢复空闲状态
+  newCard.querySelector('.del-btn').click();
+  window.__sendFromExt({ type: 'downloadEnd', successCount: 0, failCount: 0 });
+  window.__sendFromExt({ type: 'downloadBusyState', busy: false });
+  // 全部行均已完成时：点「开始下载」不发 download 请求
+  clearSent();
+  $('downloadBtn').click();
+  results.startDownloadAllDoneNoRequest = !lastMsg('download') && item0.querySelector('.task-meta').textContent.includes('已完成');
+
   // 解锁后测试：排队中 / 运行中的行点「删除」会自动发 cancelDownload 通知后台停止并移除卡片
   window.__sendFromExt({ type: 'downloadBusyState', busy: false });
   $('quickLinkInput').value = 'https://b23.tv/temp-delete-queued';

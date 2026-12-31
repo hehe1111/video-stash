@@ -423,12 +423,19 @@ const COMMAND_BINDINGS = [
     const dir = state.dir.trim();
     const urls = rows.map((r) => r.value.trim());
     if (!dir || rows.length === 0 || !urls.every((u) => rules.isValidUrlForPlatform(u, state.platform))) return;
-    rows.forEach((r) => {
-      linkList.updateTaskInfo(r.id, { percent: 0 });
-      linkList.setTaskStatus(r.id, 'running');
+
+    // 已完成的 done 项自动跳过不再入队（避免先闪一下加载再变回已完成）；暂停项保留原进度位置等待续传
+    const pending = rows.filter((r) => r.taskStatus !== 'done' && r.taskStatus !== 'running' && r.taskStatus !== 'queued');
+    if (pending.length === 0) {
+      postCdpStatusLocal('所有任务均已完成，已自动跳过（如需重新下载请先删除该条再重新添加）', true);
+      return;
+    }
+    pending.forEach((r) => {
+      linkList.updateTaskInfo(r.id, { errorText: '' });
+      linkList.setTaskStatus(r.id, 'queued');
     });
     setState({ isDownloading: true });
-    send({ type: 'download', items: rows.map((r) => ({ id: r.id, url: r.value.trim() })), dir, proxy: state.proxy });
+    send({ type: 'download', items: pending.map((r) => ({ id: r.id, url: r.value.trim() })), dir, proxy: state.proxy });
   }],
 ];
 
