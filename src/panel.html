@@ -15,14 +15,18 @@
       <span class="sub" id="siteSubtitle">B 站高清视频下载 · Powered by Lux</span>
     </div>
     <div class="top-right">
-      <div class="tabs platform-tabs" id="platformTabs" role="group" aria-label="切换下载平台">
-        <button type="button" class="tab-btn platform-tab-btn active" id="tabPlatformBili" data-platform="bilibili">B 站</button>
+      <span class="ver-tag" id="versionTag"></span>
+      <div class="tabs platform-tabs" id="platformTabs" role="group" aria-label="切换下载平台" data-i18n-title="ui.platformAria" title="切换下载平台">
+        <button type="button" class="tab-btn platform-tab-btn active" id="tabPlatformBili" data-platform="bilibili" data-i18n="ui.biliTab">B 站</button>
         <button type="button" class="tab-btn platform-tab-btn" id="tabPlatformYt" data-platform="youtube">YouTube</button>
       </div>
-      <span class="ver-tag" id="versionTag"></span>
-      <div class="font-ctrl" role="group" aria-label="调整字体大小">
-        <button type="button" id="fontMinusBtn" class="font-btn font-btn-small" title="减小字体" aria-label="减小字体">A</button>
-        <button type="button" id="fontPlusBtn" class="font-btn font-btn-large" title="增大字体" aria-label="增大字体">A</button>
+      <div class="font-ctrl" role="group" aria-label="调整字体大小" data-i18n-title="ui.fontAria">
+        <button type="button" id="fontMinusBtn" class="font-btn font-btn-small" title="减小字体" aria-label="减小字体" data-i18n-title="ui.fontMinusTitle">A</button>
+        <button type="button" id="fontPlusBtn" class="font-btn font-btn-large" title="增大字体" aria-label="增大字体" data-i18n-title="ui.fontPlusTitle">A</button>
+      </div>
+      <div class="lang-ctrl" role="group" aria-label="Language / 语言">
+        <button type="button" id="langZhBtn" class="lang-btn active" title="切换为中文">中</button>
+        <button type="button" id="langEnBtn" class="lang-btn" title="Switch to English">EN</button>
       </div>
     </div>
   </div>
@@ -30,10 +34,10 @@
   <div class="layout-grid">
     <div class="left-stack">
       <div class="card left-cookie-card">
-        <h3>Cookie 连接 <span id="cookieBadge" style="font-size:10px"></span></h3>
+        <h3><span data-i18n="ui.cookieCardTitle">Cookie 连接</span> <span id="cookieBadge" style="font-size:10px"></span></h3>
         <div class="tabs" id="cookieTabs">
-          <button class="tab-btn active" id="tabBtnAuto" data-tab="auto">自动抓取 Cookie</button>
-          <button class="tab-btn" id="tabBtnManual" data-tab="manual">手动粘贴 Cookie</button>
+          <button class="tab-btn active" id="tabBtnAuto" data-tab="auto" data-i18n="ui.tabAuto">自动抓取 Cookie</button>
+          <button class="tab-btn" id="tabBtnManual" data-tab="manual" data-i18n="ui.tabManual">手动粘贴 Cookie</button>
         </div>
 
         <div class="tab-panel active" id="panel-auto">
@@ -45,17 +49,17 @@
             </div>
           </div>
           <div class="full-btns">
-            <button class="btn primary" id="launchCdp">打开 / 复用受控 Chrome</button>
+            <button class="btn primary" id="launchCdp" data-i18n="ui.launchCdp">打开 / 复用受控 Chrome</button>
             <div class="btn-pair">
-              <button class="btn" id="fetchNow">立即抓一次 Cookie</button>
-              <button class="btn" id="importFile">导入 Cookie 文件</button>
+              <button class="btn" id="fetchNow" data-i18n="ui.fetchNow">立即抓一次 Cookie</button>
+              <button class="btn" id="importFile" data-i18n="ui.importFile">导入 Cookie 文件</button>
             </div>
           </div>
           <div class="mini-actions">
-            <button type="button" id="stopPoll">停止自动监听</button>
-            <button type="button" id="verifySaved">重新验证</button>
+            <button type="button" id="stopPoll" data-i18n="ui.stopPoll">停止自动监听</button>
+            <button type="button" id="verifySaved" data-i18n="ui.verifySaved">重新验证</button>
             <button type="button" id="copyLux">复制 lux -c 参数</button>
-            <button type="button" id="clearCookie">清除 Cookie</button>
+            <button type="button" id="clearCookie" data-i18n="ui.clearCookie">清除 Cookie</button>
           </div>
         </div>
 
@@ -67,37 +71,37 @@
         <pre id="cdpStatus" hidden style="display:none">CDP 状态：未连接</pre>
 
         <details class="fold">
-          <summary>查看已保存 Cookie 与接口返回详情</summary>
+          <summary data-i18n="ui.foldSummary">查看已保存 Cookie 与接口返回详情</summary>
           <pre id="status"></pre>
           <pre id="verifyResult">尚未验证</pre>
         </details>
       </div>
 
       <div class="card dir-card">
-        <h3>保存位置</h3>
-        <input type="text" id="dirPathInput" class="dir-input" placeholder="选择或输入目录绝对路径">
+        <h3 data-i18n="ui.dirTitle">保存位置</h3>
+        <input type="text" id="dirPathInput" class="dir-input" placeholder="选择或输入目录绝对路径" data-i18n-placeholder="ui.dirPlaceholder">
         <div class="btn-pair dir-btn-pair">
           <button id="chooseDir" class="btn" type="button"><span id="dirSpin" class="spinner" style="display:none"></span><span id="chooseDirLabel">选择保存目录</span></button>
-          <button id="openDirBtn" class="btn" type="button" title="在系统资源管理器中打开保存目录" disabled>打开目录</button>
+          <button id="openDirBtn" class="btn" type="button" title="在系统资源管理器中打开保存目录" data-i18n="ui.openDir" data-i18n-title="ui.openDirTitle" disabled>打开目录</button>
         </div>
         <div id="proxyWrap" class="proxy-wrap" style="display:none">
-          <input type="text" id="proxyInput" class="dir-input" placeholder="代理端口（如 7890）或 http://127.0.0.1:7890，留空直连" spellcheck="false">
-          <div class="proxy-tip">已开 TUN/全局接管可留空；仅开系统代理时需填本地端口（yt-dlp 不会自动读系统代理）</div>
+          <input type="text" id="proxyInput" class="dir-input" placeholder="代理端口（如 7890）或 http://127.0.0.1:7890，留空直连" data-i18n-placeholder="ui.proxyPlaceholder" spellcheck="false">
+          <div class="proxy-tip" data-i18n="ui.proxyTip">已开 TUN/全局接管可留空；仅开系统代理时需填本地端口（yt-dlp 不会自动读系统代理）</div>
         </div>
       </div>
 
       <div class="card left-env-card">
-        <h3>运行环境 <button id="recheckEnvBtn" class="btn text-link" type="button" style="text-transform:none; letter-spacing:0"><span id="recheckSpin" class="spinner" style="display:none; width:10px; height:10px; margin-right:4px"></span><span id="recheckLabel">重新检测 ↻</span></button></h3>
+        <h3><span data-i18n="ui.envTitle">运行环境</span> <button id="recheckEnvBtn" class="btn text-link" type="button" style="text-transform:none; letter-spacing:0"><span id="recheckSpin" class="spinner" style="display:none; width:10px; height:10px; margin-right:4px"></span><span id="recheckLabel">重新检测 ↻</span></button></h3>
         <div class="kv-line"><span id="envLabel1">Go 运行时</span><span id="stGo" class="mono"></span></div>
         <div class="kv-line"><span id="envLabel2">Lux 下载引擎</span><span id="stLux" class="mono"></span></div>
-        <div class="kv-line" id="envRow3" style="display:none" title="YouTube 高清画质需要 ffmpeg 合并音视频；未安装时自动回退单文件画质"><span>FFmpeg 合并</span><span id="stFfmpeg" class="mono"></span></div>
+        <div class="kv-line" id="envRow3" style="display:none" title="YouTube 高清画质需要 ffmpeg 合并音视频；未安装时自动回退单文件画质" data-i18n-title="ui.ffmpegRowTitle"><span data-i18n="ui.ffmpegLabel">FFmpeg 合并</span><span id="stFfmpeg" class="mono"></span></div>
         <div class="tool-upgrade-area" id="toolUpgradeArea">
           <div class="tool-upgrade-btns">
-            <button type="button" id="upgradeGoBtn" class="btn tool-up-btn" title="通过 winget 官方包安装或升级全局 Go（不区分原安装方式）">升级 Go</button>
-            <button type="button" id="upgradeLuxBtn" class="btn tool-up-btn" title="通过 go install 安装/更新全局 lux.exe">升级 Lux</button>
-            <button type="button" id="upgradePythonBtn" class="btn tool-up-btn" style="display:none" title="通过 winget 官方包安装或升级全局 Python 3.13（不区分原安装方式）">升级 Python</button>
-            <button type="button" id="upgradeYtDlpBtn" class="btn tool-up-btn" style="display:none" title="通过 pip 安装/升级全局 yt-dlp[default]（含匹配的 EJS 组件）">升级 yt-dlp</button>
-            <button type="button" id="upgradeFfmpegBtn" class="btn tool-up-btn" style="display:none" title="下载最新 FFmpeg 压缩包原地覆盖更新全局安装目录（未安装则安装并加入 PATH）">升级 FFmpeg</button>
+            <button type="button" id="upgradeGoBtn" class="btn tool-up-btn" title="通过 winget 官方包安装或升级全局 Go（不区分原安装方式）" data-i18n-title="ui.upGoTitle">升级 Go</button>
+            <button type="button" id="upgradeLuxBtn" class="btn tool-up-btn" title="通过 go install 安装/更新全局 lux.exe" data-i18n-title="ui.upLuxTitle">升级 Lux</button>
+            <button type="button" id="upgradePythonBtn" class="btn tool-up-btn" style="display:none" title="通过 winget 官方包安装或升级全局 Python 3.13（不区分原安装方式）" data-i18n-title="ui.upPythonTitle">升级 Python</button>
+            <button type="button" id="upgradeYtDlpBtn" class="btn tool-up-btn" style="display:none" title="通过 pip 安装/升级全局 yt-dlp[default]（含匹配的 EJS 组件）" data-i18n-title="ui.upYtDlpTitle">升级 yt-dlp</button>
+            <button type="button" id="upgradeFfmpegBtn" class="btn tool-up-btn" style="display:none" title="下载最新 FFmpeg 压缩包原地覆盖更新全局安装目录（未安装则安装并加入 PATH）" data-i18n-title="ui.upFfmpegTitle">升级 FFmpeg</button>
           </div>
           <div class="tool-upgrade-status" id="toolUpgradeStatus" style="display:none"></div>
         </div>
@@ -106,26 +110,26 @@
 
     <div class="card queue-card">
       <div class="queue-head">
-        <div class="queue-title-wrap"><span class="title">下载队列</span><div id="dedupeNotice" class="dedupe-notice" style="display:none" aria-live="polite">有重复链接，已自动去重</div></div>
+        <div class="queue-title-wrap"><span class="title" data-i18n="ui.queueTitle">下载队列</span><div id="dedupeNotice" class="dedupe-notice" style="display:none" aria-live="polite" data-i18n="ui.dedupeNotice">有重复链接，已自动去重</div></div>
         <div class="queue-head-right">
-          <button type="button" id="pauseAllBtn" class="btn pause-all-btn" title="暂停所有正在下载和排队的任务（保留进度）">全部暂停</button>
-          <button type="button" id="clearQueueBtn" class="btn clear-queue-btn" title="清空全部队列（若有正在下载任务会先询问确认并终止）">清空队列</button>
+          <button type="button" id="pauseAllBtn" class="btn pause-all-btn" title="暂停所有正在下载和排队的任务（保留进度）" data-i18n="ui.pauseAll" data-i18n-title="ui.pauseAllTitle">全部暂停</button>
+          <button type="button" id="clearQueueBtn" class="btn clear-queue-btn" title="清空全部队列（若有正在下载任务会先询问确认并终止）" data-i18n="ui.clearQueue" data-i18n-title="ui.clearQueueTitle">清空队列</button>
           <span class="desc" id="queueCountLabel">0 个任务</span>
         </div>
       </div>
 
       <fieldset id="cookieGate" class="clean-fs">
-        <p class="composer-tip">链接只读 · 自动最高清 · 每行一个链接可批量粘贴（空行忽略、重复自动去重）· 填错请删除后重新添加。</p>
+        <p class="composer-tip" data-i18n="ui.composerTip">链接只读 · 自动最高清 · 每行一个链接可批量粘贴（空行忽略、重复自动去重）· 填错请删除后重新添加。</p>
         <div class="composer">
           <textarea id="quickLinkInput" rows="1" placeholder="粘贴链接…"></textarea>
-          <button id="addLinkBtn" class="btn" type="button">+ 添加链接</button>
-          <button id="downloadBtn" class="btn primary" type="button" disabled><span>开始下载</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v14M5 11l7 7 7-7"/></svg></button>
+          <button id="addLinkBtn" class="btn" type="button" data-i18n="ui.addLink">+ 添加链接</button>
+          <button id="downloadBtn" class="btn primary" type="button" disabled><span id="downloadBtnText" data-i18n="ui.startDownload">开始下载</span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v14M5 11l7 7 7-7"/></svg></button>
         </div>
 
         <fieldset id="dirGate" class="clean-fs" disabled>
           <div id="queueScrollBody" class="queue-scroll-body">
           <div id="linksContainer"></div>
-          <div class="empty-tip" id="emptyQueueTip">队列为空，在上方输入链接点击「添加链接」开始</div>
+          <div class="empty-tip" id="emptyQueueTip" data-i18n="ui.emptyQueueTip">队列为空，在上方输入链接点击「添加链接」开始</div>
           </div>
         </fieldset>
       </fieldset>

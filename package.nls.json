@@ -1,0 +1,12 @@
+{
+  "extension.displayName": "VideoStash 视频下载",
+  "extension.description": "在 VS Code 中通过 CDP 获取 Cookie，并调用 Lux（B 站）或 yt-dlp（YouTube）串行下载视频",
+  "command.open": "VideoStash: 打开下载页",
+  "view.launcher": "B 站 Cookie",
+  "config.chromePath": "Chrome 可执行文件路径（留空自动探测）",
+  "config.cdpPort": "受控 Chrome 的 CDP 远程调试端口",
+  "config.luxPath": "Lux 可执行文件路径（留空自动按 luxPath 配置、GOPATH、~/go/bin、系统 PATH 顺序探测）",
+  "config.pythonPath": "Python 可执行文件路径（下载 YouTube 时使用，留空自动按 PATH / py 启动器探测）",
+  "config.ytDlpPath": "yt-dlp 可执行文件路径（留空自动探测 PATH 中的 yt-dlp，其次回退 python -m yt_dlp）",
+  "config.ffmpegPath": "FFmpeg 可执行文件路径（YouTube 高清音视频合并使用，留空自动探测 PATH）"
+}

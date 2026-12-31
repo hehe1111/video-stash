@@ -4,6 +4,7 @@ import path from 'node:path';
 import net from 'node:net';
 import tls from 'node:tls';
 import { spawn, execFileSync } from 'node:child_process';
+import { t } from '../../shared/i18n.js';
 
 const CHROME_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
@@ -174,7 +175,7 @@ export function probeYtdlp({ binSpec, cookieVal, url, proxy, extraArgs = [], onC
 
     const timer = setTimeout(() => {
       try { child.kill(); } catch {}
-      finishProbe({ ok: false, error: '探测超时', streams: [], title: '' });
+      finishProbe({ ok: false, error: t('yt.probeTimeout'), streams: [], title: '' });
     }, timeoutMs);
 
     child.stdout?.on('data', (d) => { stdout += d.toString(); });
@@ -221,16 +222,16 @@ export function probeYtdlp({ binSpec, cookieVal, url, proxy, extraArgs = [], onC
 /** 提取 yt-dlp 错误原因并转成用户可操作的短提示（显示在卡片上） */
 export function mapYtdlpErrorText(text) {
   if (/Sign in to confirm|not a bot/i.test(text)) {
-    return '触发 YouTube 人机验证风控：请检查代理端口配置，或重新抓 Cookie 后重试';
+    return t('yt.errBot');
   }
   if (/Requested format is not available|Only images are available/i.test(text)) {
-    return '未解析到可下载视频流（可能被风控）：请检查代理后重抓 Cookie 重试';
+    return t('yt.errNoFormats');
   }
   if (/HTTP Error 403|Forbidden/i.test(text)) {
-    return '视频流地址被拒（HTTP 403）：重抓 Cookie 或切换代理节点后重试';
+    return t('yt.err403');
   }
   if (/timed out|Connection refused|Failed to connect|ProxyError|Network is unreachable/i.test(text)) {
-    return '网络/代理连接失败：请检查本地代理端口是否开启';
+    return t('yt.errNetwork');
   }
   const errMatches = [...text.matchAll(/ERROR:\s*([^\r\n]+)/g)];
   if (errMatches.length > 0) {
@@ -251,7 +252,7 @@ export function parseYtdlpProgress(text, info) {
   const speedM = text.match(/\bat\s+([\d.]+\s*(?:KiB|MiB|GiB|TiB)\/s)/i);
   if (speedM) info.speedText = speedM[1].trim();
   if (/\[Merger\]|Merging formats into/i.test(text)) {
-    info.stageText = '正在合并音视频';
+    info.stageText = t('yt.mergingStage');
   }
 }
 
@@ -272,10 +273,10 @@ export function createYtdlpAdapter(deps = {}) {
     loginCookieLabel: 'SAPISID',
     requireCookie: true,
     engineLabel: 'yt-dlp',
-    subtitle: 'YouTube 视频下载 · Powered by yt-dlp',
-    envMissingMessage: '本机缺少 Python 或 yt-dlp，请先安装后再下载',
-    manualCookieHint: '粘贴 YouTube Cookie（F12 → Network → 请求头 Cookie，需含 SAPISID 或 __Secure-3PSID），粘贴后自动保存：',
-    cookiePlaceholder: 'SID=xxx; SAPISID=xxx; __Secure-3PSID=xxx; ...',
+    get subtitle() { return t('app.ytSubtitle'); },
+    get envMissingMessage() { return t('backend.envMissingYt'); },
+    get manualCookieHint() { return t('pUi.ytManualHint'); },
+    get cookiePlaceholder() { return t('pUi.ytCookiePlaceholder'); },
 
     isEnvOk(env) {
       return Boolean(env && env.pythonInstalled && env.ytDlpInstalled);
@@ -300,12 +301,12 @@ export function createYtdlpAdapter(deps = {}) {
       const selector = hasFfmpeg ? 'bestvideo+bestaudio/best' : 'best';
       if (!probeResult || !probeResult.ok) return null;
       const h = probeResult.maxHeight || 0;
-      const tag = h >= 2160 ? '4K' : h >= 1440 ? `${h}P` : h > 0 ? `${h}P` : '最高清';
-      const desc = h ? `${tag}${hasFfmpeg ? '（自动合并最佳音视频）' : '（单文件）'}` : (hasFfmpeg ? '最高画质（自动合并音视频）' : '最高单文件画质');
+      const tag = h >= 2160 ? '4K' : h > 0 ? `${h}P` : t('yt.tagHighest');
+      const desc = h ? `${tag}${t(hasFfmpeg ? 'yt.bestFfmpegDesc' : 'yt.bestSingleDesc')}` : t(hasFfmpeg ? 'yt.defaultFfmpegDesc' : 'yt.defaultSingleDesc');
       return {
         formatArg: selector,
         formatTag: tag,
-        formatText: `已选最高清：${desc}`,
+        formatText: t('yt.bestPrefix') + desc,
         formatSelector: selector,
         desc,
       };
@@ -314,8 +315,8 @@ export function createYtdlpAdapter(deps = {}) {
       const hasFfmpeg = Boolean(getEnvInfo().ffmpegInstalled);
       return {
         formatArg: hasFfmpeg ? 'bestvideo+bestaudio/best' : 'best',
-        formatText: hasFfmpeg ? '使用默认最高清（自动合并音视频）' : '使用默认最高单文件格式',
-        formatTag: '最高清',
+        formatText: t(hasFfmpeg ? 'yt.fallbackFfmpegText' : 'yt.fallbackSingleText'),
+        formatTag: t('yt.tagHighest'),
       };
     },
     buildDownloadArgs({ cookieVal, url, dir, formatArg, proxy }) {
@@ -356,19 +357,19 @@ export function createYtdlpAdapter(deps = {}) {
       try {
         const html = await fetchYoutubeHome(cookie, proxy, 12000);
         if (/"LOGGED_IN"\s*:\s*true/.test(html)) {
-          return { ok: true, data: { platform: 'youtube', ok: true, detail: 'YouTube 在线确认：已登录（LOGGED_IN=true）' } };
+          return { ok: true, data: { platform: 'youtube', ok: true, detail: t('yt.verifyPassDetail') } };
         }
         if (/"LOGGED_IN"\s*:\s*false/.test(html)) {
-          return { ok: false, data: { platform: 'youtube', ok: false, detail: 'YouTube 返回未登录（LOGGED_IN=false），Cookie 可能已过期' } };
+          return { ok: false, data: { platform: 'youtube', ok: false, detail: t('yt.verifyFailDetail') } };
         }
       } catch (err) {
         // 网络校验未连通时，不覆盖本地真实浏览器抓到的登录字段判断
         return {
           ok: hasLoginCookie,
-          data: { platform: 'youtube', ok: hasLoginCookie, detail: `在线校验未连通（${err.message}）；已按本地登录字段 ${this.loginCookieLabel} ${hasLoginCookie ? '存在' : '缺失'} 判断` },
+          data: { platform: 'youtube', ok: hasLoginCookie, detail: t('yt.verifyNetDetail', { err: err.message, label: this.loginCookieLabel, state: t(hasLoginCookie ? 'yt.fieldPresent' : 'yt.fieldMissing') }) },
         };
       }
-      return { ok: hasLoginCookie, data: { platform: 'youtube', ok: hasLoginCookie, detail: hasLoginCookie ? '已包含 YouTube 登录 Cookie 字段' : '缺少 SAPISID / __Secure-3PSID 登录字段' } };
+      return { ok: hasLoginCookie, data: { platform: 'youtube', ok: hasLoginCookie, detail: t(hasLoginCookie ? 'yt.verifyLocalOk' : 'yt.verifyLocalFail') } };
     },
   };
 }

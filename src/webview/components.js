@@ -3,6 +3,7 @@
  * 队列项链接为只读展示（仅能通过上方输入框添加，填错需删除后重新添加）
  */
 import { h, spinner, iconSvg, retryButton } from './dom.js';
+import { t } from '../shared/i18n.js';
 
 function setTone(el, tone) {
   el.className = tone || '';
@@ -108,11 +109,13 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
   function renderStatusCol(taskStatus) {
     // 删除按钮常显可点（运行中/排队中点击时会先通知后台取消任务再移除卡片）
     delBtn.disabled = false;
+    delBtn.textContent = t('row.del');
+    delBtn.title = t('row.delTitle');
     pausePending = taskStatus === 'running' || taskStatus === 'queued' ? pausePending : false;
 
     // 暂停/继续按钮按状态切换文字与可用性
-    pauseBtn.textContent = taskStatus === 'paused' ? '继续' : '暂停';
-    pauseBtn.title = taskStatus === 'paused' ? '继续下载（断点续传）' : '暂停下载（保留进度可继续）';
+    pauseBtn.textContent = taskStatus === 'paused' ? t('row.resume') : t('row.pause');
+    pauseBtn.title = taskStatus === 'paused' ? t('row.resumeTitle') : t('row.pauseTitle');
     pauseBtn.classList.toggle('is-resume', taskStatus === 'paused');
     pauseBtn.disabled = (taskStatus !== 'running' && taskStatus !== 'queued' && taskStatus !== 'paused') || pausePending;
 
@@ -131,7 +134,7 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
           statusCol.replaceChildren(iconSvg('clock'));
           break;
         case 'running':
-          statusCol.replaceChildren(spinner({ title: '下载中', style: { marginRight: '0', width: '16px', height: '16px', borderWidth: '2.5px' } }));
+          statusCol.replaceChildren(spinner({ title: t('row.spinnerDlTitle'), style: { marginRight: '0', width: '16px', height: '16px', borderWidth: '2.5px' } }));
           break;
         case 'done':
           statusCol.replaceChildren(iconSvg('ok'));
@@ -156,19 +159,19 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
 
     if (st === 'paused') {
       fillEl.style.width = (typeof rowState.percent === 'number' ? Math.min(100, Math.max(0, rowState.percent)) : 0) + '%';
-      pctEl.textContent = '已暂停';
-      tagBadge.textContent = '暂停';
+      pctEl.textContent = t('row.pausedPct');
+      tagBadge.textContent = t('row.badgePaused');
       metaEl.replaceChildren(
-        h('span', { style: { color: '#fbbf24' }, text: '⏸ 已暂停（进度已保存，点击「继续」断点续传）' + (rowState.sizeText ? ' · ' + rowState.sizeText : '') })
+        h('span', { style: { color: '#fbbf24' }, text: t('row.pausedMeta') + (rowState.sizeText ? ' · ' + rowState.sizeText : '') })
       );
       return;
     }
 
     if (st === 'queued') {
       fillEl.style.width = '0%';
-      pctEl.textContent = '排队中';
-      tagBadge.textContent = '等待';
-      metaEl.replaceChildren(h('span', { text: '排队中 · 等待前面的任务下载完成（串行队列）' }));
+      pctEl.textContent = t('row.queuedPct');
+      tagBadge.textContent = t('row.badgeQueued');
+      metaEl.replaceChildren(h('span', { text: t('row.queuedMeta') }));
       return;
     }
 
@@ -179,7 +182,7 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
 
     const isYt = rowState.platform === 'youtube';
     tagBadge.textContent = rowState.formatText && st === 'running'
-      ? (isYt ? (rowState.formatTag || '最高清') : '1080P')
+      ? (isYt ? (rowState.formatTag || t('row.tagHighest')) : '1080P')
       : (isYt ? 'YT' : 'BV');
     metaEl.replaceChildren();
     // 标题解析出来后，下载中及下载完成后均保持显示
@@ -194,17 +197,17 @@ function createRowComponent(id, seqNum, initialValue, handlers) {
       if (rowState.sizeText) metaEl.appendChild(h('span', { text: rowState.sizeText }));
       if (rowState.speedText) metaEl.appendChild(h('span', { style: { color: '#38bdf8' }, text: rowState.speedText }));
       if (!rowState.sizeText && !rowState.formatText && !rowState.videoTitle) {
-        metaEl.appendChild(h('span', { text: '正在解析与下载…' }));
+        metaEl.appendChild(h('span', { text: t('row.parsingMeta') }));
       }
     } else if (st === 'done') {
-      metaEl.appendChild(h('span', { class: 'ok', text: '✓ 已完成' + (rowState.sizeText ? ' · ' + rowState.sizeText : '') }));
+      metaEl.appendChild(h('span', { class: 'ok', text: t('row.doneMeta') + (rowState.sizeText ? ' · ' + rowState.sizeText : '') }));
     } else if (st === 'error') {
-      const reason = rowState.errorText || '下载失败，可点击右侧重试图标重试';
+      const reason = rowState.errorText || t('row.errorFallback');
       metaEl.appendChild(h('span', { class: 'err', title: reason, text: '✕ ' + reason }));
     } else if (st === 'cancelled') {
-      metaEl.appendChild(h('span', { text: '■ 已终止下载，可点击右侧图标重试' }));
+      metaEl.appendChild(h('span', { text: t('row.cancelledMeta') }));
     } else {
-      metaEl.appendChild(h('span', { text: '待下载 · 自动选择最高清格式' }));
+      metaEl.appendChild(h('span', { text: t('row.pendingMeta') }));
     }
   }
 

@@ -2,7 +2,7 @@
 
 [中文](README.md) | **English**
 
-A VS Code extension that grabs login cookies automatically via CDP and downloads videos **strictly one at a time** using local download engines (**Go + Lux for Bilibili**, **Python + yt-dlp for YouTube**). Written in pure native ES Modules (ESM) with no frontend build step. Note: the extension UI labels are in Chinese; Chinese button names are included in backticks below for easy reference.
+A VS Code extension that grabs login cookies automatically via CDP and downloads videos **strictly one at a time** using local download engines (**Go + Lux for Bilibili**, **Python + yt-dlp for YouTube**). Written in pure native ES Modules (ESM) with no frontend build step. The UI supports both Chinese and English (default Chinese)—switch with the **`中 / EN`** toggle in the top-right corner. Chinese button names in parentheses below refer to the Chinese UI labels.
 
 The project uses a **platform adapter pattern**: a platform-agnostic serial download core (`DownloadRunner`) handles scheduling, while Bilibili and YouTube specifics are encapsulated in their respective adapters.
 
@@ -23,6 +23,7 @@ The project uses a **platform adapter pattern**: a platform-agnostic serial down
   - Close and reopen just the **VideoStash** editor tab: ongoing background downloads keep running and immediately reconnect to live status.
   - Restart VS Code: the extension pauses child processes on deactivation to preserve progress, restores unfinished items as `Paused` (`已暂停`), and clicking `Start Download` resumes them from where they left off.
 - **One-Click Global Component Install / Upgrade**: Buttons at the bottom of the **Runtime Environment** (`运行环境`) card install or upgrade global tools on your machine (labels dynamically switch between `Install` `安装` and `Upgrade` `升级` based on detection). Updates apply to global locations and auto-refresh detection when done—**no Reload Window required**.
+- **Bilingual UI (Chinese / English)**: Defaults to Chinese. Use the **`中 / EN`** toggle in the top-right to switch UI labels, card status text, confirmation modals, and VS Code messages between Chinese and English. Choice is persisted and switching never clears your queues.
 - **Font Size Controls**: `A` small/large buttons in the top-right scale the UI proportionally, with a minimum floor of 1.0x (default size) to keep text legible.
 
 ## Prerequisites

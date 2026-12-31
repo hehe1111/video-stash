@@ -534,6 +534,40 @@ const PAGE_TEST_SCRIPT = `(async function() {
     && $('dirPathInput').value === 'D:/yt-videos';
   $('tabPlatformBili').click();
 
+  // 12. 国际化与顶栏顺序：版本号 → 平台切换 → 字体 A/A → 中/EN；默认中文，切英文不丢队列，再切回中文
+  const topRight = document.querySelector('.top-right');
+  results.topRightOrderVersionFirst = topRight.children[0].id === 'versionTag' && topRight.children[1].id === 'platformTabs'
+    && topRight.children[2].classList.contains('font-ctrl') && topRight.children[3].classList.contains('lang-ctrl');
+  results.defaultLangIsChinese = $('langZhBtn').classList.contains('active') && !$('langEnBtn').classList.contains('active')
+    && $('downloadBtnText').textContent === '开始下载' && document.documentElement.lang === 'zh-CN';
+  const rowCountBeforeLang = document.querySelectorAll('.link-item').length;
+  const urlBeforeLang = document.querySelector('.link-readonly') ? document.querySelector('.link-readonly').textContent : '';
+
+  clearSent();
+  $('langEnBtn').click();
+  const enItem = document.querySelector('.link-item');
+  results.switchToEnglishUi = $('langEnBtn').classList.contains('active') && !$('langZhBtn').classList.contains('active')
+    && $('clearQueueBtn').textContent === 'Clear Queue' && $('pauseAllBtn').textContent === 'Pause All'
+    && $('downloadBtnText').textContent === 'Start Download' && $('addLinkBtn').textContent === '+ Add Link'
+    && $('cookieManualHint').textContent.startsWith('Paste YouTube') === false
+    && Boolean(lastMsg('setLanguage') && lastMsg('setLanguage').lang === 'en')
+    && document.documentElement.lang === 'en';
+  results.enSwitchKeepsRowsAndCards = document.querySelectorAll('.link-item').length === rowCountBeforeLang
+    && (rowCountBeforeLang === 0 || (enItem.querySelector('.link-readonly').textContent === urlBeforeLang
+      && enItem.querySelector('.pause-btn').textContent === 'Resume'
+      && enItem.querySelector('.del-btn').textContent === 'Delete'
+      && enItem.querySelector('.task-meta').textContent.includes('Paused')));
+
+  clearSent();
+  $('langZhBtn').click();
+  const zhItem = document.querySelector('.link-item');
+  results.switchBackChineseOk = $('langZhBtn').classList.contains('active') && $('clearQueueBtn').textContent === '清空队列'
+    && $('downloadBtnText').textContent === '开始下载'
+    && document.querySelectorAll('.link-item').length === rowCountBeforeLang
+    && (rowCountBeforeLang === 0 || (zhItem.querySelector('.pause-btn').textContent === '继续' && zhItem.querySelector('.task-meta').textContent.includes('已暂停')))
+    && Boolean(lastMsg('setLanguage') && lastMsg('setLanguage').lang === 'zh')
+    && document.documentElement.lang === 'zh-CN';
+
   return results;
   } catch (err) { results.__error = String((err && err.stack) || err); return results; }
 })()`;

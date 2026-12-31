@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { spawn, execFile } from 'node:child_process';
+import { t } from '../shared/i18n.js';
 
 /** 跨平台杀整棵进程树（包含下载引擎拉起的 ffmpeg 合并等子进程） */
 export function killProcessTree(pid) {
@@ -190,7 +191,7 @@ export class DownloadRunner {
     this.pushBusyState();
 
     const promises = items.map((it, i) =>
-      this.enqueueOne(it.id, String(it.url).trim(), dir, cookie, `第 ${i + 1}/${items.length} 个`, { platform, proxy: opts.proxy || '' })
+      this.enqueueOne(it.id, String(it.url).trim(), dir, cookie, t('runner.taskBatchLabel', { i: i + 1, total: items.length }), { platform, proxy: opts.proxy || '' })
     );
 
     return Promise.all(promises).then((results) => {
@@ -208,7 +209,7 @@ export class DownloadRunner {
   }
 
   runRetry(id, url, dir, cookie, opts = {}) {
-    return this.enqueueOne(id, url, dir, cookie, '单条下载/重试', opts);
+    return this.enqueueOne(id, url, dir, cookie, t('runner.taskSingleLabel'), opts);
   }
 
   runSingle(id, url, dir, cookie, label = '', task) {
@@ -260,14 +261,14 @@ export class DownloadRunner {
     const finishCancelled = () => {
       task.activeChild = null;
       self.postItemStatus(id, 'cancelled', undefined, info, platform);
-      appendNote(`>>> 已终止下载（用户取消）：${url}`);
+      appendNote(t('runner.cancelledNote', { url }));
       return 'cancelled';
     };
 
     const finishPaused = () => {
       task.activeChild = null;
       self.postItemStatus(id, 'paused', info.percent || undefined, info, platform);
-      appendNote(`>>> 已暂停下载（进度已保留，可点击继续断点续传）：${url}`);
+      appendNote(t('runner.pausedNote', { url }));
       return 'paused';
     };
 
@@ -276,8 +277,8 @@ export class DownloadRunner {
       const binSpec = adapter.getBinSpec();
       try {
         self.postItemStatus(id, 'running', info.percent, info, platform);
-        appendNote(`>>> 正在解析视频格式${label ? `（${label}）` : ''}: ${url}`);
-        self.post({ type: 'downloadFormat', platform, formatText: '正在解析可用格式…' });
+        appendNote(t('runner.probingFormat', { label: label ? ` (${label})` : '', url }));
+        self.post({ type: 'downloadFormat', platform, formatText: t('adapter.parsingFormat') });
 
         const probe = await adapter.probe({
           binSpec,
@@ -296,7 +297,7 @@ export class DownloadRunner {
 
         let best = adapter.pickBest(probe);
         if (best) {
-          self.pushFormalLog(`>>> 可用格式/流（共 ${probe.streams ? probe.streams.length : 0} 个）：`);
+          self.pushFormalLog(t('runner.availableFormats', { count: probe.streams ? probe.streams.length : 0 }));
           if (best.streams) {
             for (const st of best.streams.slice(0, 60)) {
               self.pushFormalLog(adapter.formatStreamLogLine(st, st.id === best.formatArg));
@@ -311,17 +312,17 @@ export class DownloadRunner {
           emitUpdate(true);
           self.post({ type: 'downloadFormat', platform, formatText: best.formatText, formatTag: best.formatTag });
         } else {
-          if (probe && probe.error) appendNote(`格式探测未成功（${probe.error}），回退使用默认最高清下载`);
-          else appendNote('格式探测未成功或列表为空，回退使用默认最高清下载');
+          if (probe && probe.error) appendNote(t('runner.probeErrPrefix', { err: probe.error }));
+          else appendNote(t('runner.noFormatProbe'));
           best = typeof adapter.fallbackFormat === 'function'
             ? adapter.fallbackFormat({ task, url })
             : null;
-          self.post({ type: 'downloadFormat', platform, formatText: best ? best.formatText : '使用默认清晰度（探测回退）' });
+          self.post({ type: 'downloadFormat', platform, formatText: best ? best.formatText : t('lux.defaultFallbackText') });
         }
 
         if (task.cancelled) return finishCancelled();
         if (task.paused) return finishPaused();
-        appendNote(`>>> ${adapter.engineLabel || '引擎'} 开始下载${label ? `（${label}）` : ''}: ${url}`);
+        appendNote(t('runner.startEngineDl', { engine: adapter.engineLabel || 'Engine', label: label ? ` (${label})` : '', url }));
 
         return await new Promise((resolveTask) => {
           const dlArgs = adapter.buildDownloadArgs({
@@ -349,16 +350,16 @@ export class DownloadRunner {
 
           child.on('error', (err) => {
             const st = task.cancelled ? 'cancelled' : task.paused ? 'paused' : 'error';
-            const msg = task.cancelled ? `>>> 已终止下载（用户取消）：${url}` : task.paused ? `>>> 已暂停下载（进度已保留）：${url}` : `>>> 启动下载引擎失败：${err.message}`;
+            const msg = task.cancelled ? t('runner.cancelledNote', { url }) : task.paused ? t('runner.pausedNote', { url }) : t('runner.spawnFail', { msg: err.message });
             finish(st, msg);
           });
           child.on('close', (code) => {
-            if (task.cancelled) finish('cancelled', `>>> 已终止下载（用户取消，已下载分片保留可重试续传）：${url}`);
-            else if (task.paused) finish('paused', `>>> 已暂停下载（进度已保留，点击「继续」断点续传）：${url}`);
-            else if (code === 0) finish('done', `>>> 下载完成：${url}`);
+            if (task.cancelled) finish('cancelled', t('runner.cancelledFinal', { url }));
+            else if (task.paused) finish('paused', t('runner.pausedFinal', { url }));
+            else if (code === 0) finish('done', t('runner.doneNote', { url }));
             else {
-              if (!info.errorText) info.errorText = `下载失败（exit code=${code}），可点击右侧图标重试`;
-              finish('error', `>>> 下载失败（exit code=${code}）：${url}，${info.errorText}`);
+              if (!info.errorText) info.errorText = t('runner.errorExit', { code });
+              finish('error', t('runner.errorNote', { code, url, reason: info.errorText }));
             }
           });
         });

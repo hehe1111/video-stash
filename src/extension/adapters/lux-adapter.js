@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { summarizeCookie, verifyCookie } from '../cookie-store.js';
+import { t } from '../../shared/i18n.js';
 
 export const BILI_HOME_URL = 'https://www.bilibili.com/';
 
@@ -115,10 +116,10 @@ export function createLuxAdapter(deps = {}) {
     loginCookieLabel: 'SESSDATA',
     requireCookie: true,
     engineLabel: 'Lux',
-    subtitle: 'B 站高清视频下载 · Powered by Lux',
-    envMissingMessage: '本机缺少 Go 或 Lux，请先安装后再下载',
-    manualCookieHint: '粘贴完整 Cookie（F12 → Network → 请求头 Cookie，需含 SESSDATA），粘贴后自动保存并验证：',
-    cookiePlaceholder: 'SESSDATA=xxx; bili_jct=xxx; DedeUserID=xxx; ...',
+    get subtitle() { return t('app.biliSubtitle'); },
+    get envMissingMessage() { return t('backend.envMissingBili'); },
+    get manualCookieHint() { return t('pUi.biliManualHint'); },
+    get cookiePlaceholder() { return t('pUi.biliCookiePlaceholder'); },
 
     isEnvOk(env) {
       return Boolean(env && env.goInstalled && env.luxInstalled);
@@ -139,13 +140,13 @@ export function createLuxAdapter(deps = {}) {
       return {
         formatArg: best.id,
         formatTag: '1080P',
-        formatText: `已选最高清：[${best.id}] ${best.quality}`,
+        formatText: t('lux.bestFormatText', { id: best.id, quality: best.quality }),
         streams: probeResult.streams,
       };
     },
     formatStreamLogLine(st, isSelected) {
       const sizeShort = st.size ? `  (${st.size.split(' (')[0]})` : '';
-      return `  ${isSelected ? '▶' : ' '} [${st.id}]  ${st.quality}${sizeShort}${isSelected ? '   ← 本次选择（最高清）' : ''}`;
+      return `  ${isSelected ? '▶' : ' '} [${st.id}]  ${st.quality}${sizeShort}${isSelected ? t('lux.selectedSuffix') : ''}`;
     },
     buildDownloadArgs({ cookieVal, url, dir, formatArg }) {
       const dlArgs = ['-c', cookieVal];

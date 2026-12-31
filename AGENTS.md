@@ -15,7 +15,8 @@
   - `adapters/lux-adapter.js` / `adapters/ytdlp-adapter.js`：平台适配器（环境判定、格式探测与选最高清、命令参数构造、进度解析、Cookie 处理、Cookie 验证；YouTube 走 Netscape `cookies.txt` 临时文件并支持 `--proxy`）。`lux-runner.js` 保留 `LuxRunner` 兼容包装。
   - `html-template.js`：读取 `src/panel.html` 并用 `split().join()` 替换纯占位符（禁止用含 `$` 未防护的字符串 replace 直接拼用户数据）。
   - `panel-controller.js`：面板生命周期与前后端消息路由（`messageHandlers` 映射表，不用大 switch）。
-- **页面模板与样式**：`src/panel.html`（纯静态 HTML 骨架 + `__CSP_SOURCE__` / `__NONCE__` / `__CSS_URI__` / `__INIT_SCRIPT__` / `__MODULE_SCRIPT__` 占位符，禁止在 HTML 标签里拼 JS 表达式）、`webview.css`。
+- **页面模板与样式**：`src/panel.html`（纯静态 HTML 骨架 + `__CSP_SOURCE__` / `__NONCE__` / `__CSS_URI__` / `__INIT_SCRIPT__` / `__MODULE_SCRIPT__` 占位符，静态文案用 `data-i18n` / `data-i18n-placeholder` / `data-i18n-title` 标记，禁止在 HTML 标签里拼 JS 表达式）、`webview.css`。
+- **国际化（中英双语，默认中文）**：字典集中在纯 ESM 共享模块 `src/shared/i18n.js`（前后端共用但分属不同进程实例，切换语言须前后端分别 `setLang`）。前端按钮文案统一走 `t(key, vars)` 并在 `render()` 中重算（切语言不清 DOM、不丢队列快照）；后端持久化在 `workspaceState.uiLanguage`（`zh` 或 `en`）。新增 `t('...')` 键必须中英同时补齐（`rules.test.js` 会扫描校验）。原生清单文案走 `package.nls.json`（中文默认）与 `package.nls.en.json`。
 - **CDP 工具**：`cdp.js`（ESM，依赖 `ws`）。
 - **前端模块**（原生 ESM，`<script type="module">` 加载入口 `webview.js`，内部 `import` 依赖）：
   - `src/webview/dom.js`：声明式 `h()` / `s()` 与 SVG 图标工厂（禁止 `innerHTML` 拼 HTML 字符串）。

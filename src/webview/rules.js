@@ -1,6 +1,7 @@
 /**
  * 纯函数业务规则与视图模型计算（ES Module，无 DOM 依赖，可直接被浏览器与 Node import）
  */
+import { t } from '../shared/i18n.js';
 
 export function isValidBiliUrl(val) {
   const v = (val || '').trim();
@@ -95,9 +96,9 @@ export function computeLinksView(rows, opts) {
 
     let errorText = '';
     if (isDup) {
-      errorText = '存在重复链接';
+      errorText = t('rule.dupLink');
     } else if (!isValidUrlForPlatform(val, platform)) {
-      errorText = platform === 'youtube' ? '非法 YouTube 视频链接' : '非法 B 站视频链接';
+      errorText = t(platform === 'youtube' ? 'rule.invalidYt' : 'rule.invalidBili');
     }
 
     return { id: row.id, value: row.value, errorText, errorShown: Boolean(errorText) };
@@ -118,47 +119,47 @@ export function formatPercentText(p) {
 }
 
 export function formatSummaryText(summary) {
-  return summary && summary.saved ? JSON.stringify(summary, null, 2) : '尚未保存 Cookie';
+  return summary && summary.saved ? JSON.stringify(summary, null, 2) : t('rule.noCookie');
 }
 
 export function formatVerifyLine(info) {
-  if (!info || !info.tested) return { text: '验证状态：尚未测试', tone: '' };
+  if (!info || !info.tested) return { text: t('verify.untested'), tone: '' };
   if (info.ok) {
-    return { text: '已登录 · 验证有效', tone: 'ok' };
+    return { text: t('verify.ok'), tone: 'ok' };
   }
-  return { text: '验证状态：未通过或已过期', tone: 'err' };
+  return { text: t('verify.fail'), tone: 'err' };
 }
 
 export function formatEnvGoLine(env) {
   return env && env.goInstalled
-    ? { text: (env.goVersion || '已安装'), tone: 'ok' }
-    : { text: '未安装', tone: 'err' };
+    ? { text: (env.goVersion || t('common.installed')), tone: 'ok' }
+    : { text: t('common.notInstalled'), tone: 'err' };
 }
 
 export function formatEnvLuxLine(env) {
   return env && env.luxInstalled
-    ? { text: (env.luxVersion && env.luxVersion !== 'v0.0.0') ? env.luxVersion : '已安装', tone: 'ok' }
-    : { text: '未安装', tone: 'err' };
+    ? { text: (env.luxVersion && env.luxVersion !== 'v0.0.0') ? env.luxVersion : t('common.installed'), tone: 'ok' }
+    : { text: t('common.notInstalled'), tone: 'err' };
 }
 
 export function formatEnvRow1(platform, env) {
   if (platform !== 'youtube') return formatEnvGoLine(env);
   return env && env.pythonInstalled
-    ? { text: (env.pythonVersion || '已安装'), tone: 'ok' }
-    : { text: '未安装', tone: 'err' };
+    ? { text: (env.pythonVersion || t('common.installed')), tone: 'ok' }
+    : { text: t('common.notInstalled'), tone: 'err' };
 }
 
 export function formatEnvRow2(platform, env) {
   if (platform !== 'youtube') return formatEnvLuxLine(env);
   return env && env.ytDlpInstalled
-    ? { text: (env.ytDlpVersion || '已安装'), tone: 'ok' }
-    : { text: '未安装', tone: 'err' };
+    ? { text: (env.ytDlpVersion || t('common.installed')), tone: 'ok' }
+    : { text: t('common.notInstalled'), tone: 'err' };
 }
 
 export function formatEnvFfmpegLine(env) {
   return env && env.ffmpegInstalled
-    ? { text: (env.ffmpegVersion || '已安装'), tone: 'ok' }
-    : { text: '未安装', tone: 'err' };
+    ? { text: (env.ffmpegVersion || t('common.installed')), tone: 'ok' }
+    : { text: t('common.notInstalled'), tone: 'err' };
 }
 
 export function formatEnvOk(platform, env) {
@@ -170,12 +171,12 @@ export function formatVerifyResultText(msg) {
   if (msg.error) return { text: msg.error, tone: 'err' };
   const d = msg.data || {};
   if (d.platform === 'youtube') {
-    return { text: (d.ok ? '✅ YouTube 验证通过\n' : '⚠ YouTube 验证提示\n') + (d.detail || ''), tone: d.ok ? 'ok' : 'err' };
+    return { text: (d.ok ? t('verify.ytPass') : t('verify.ytWarn')) + (d.detail || ''), tone: d.ok ? 'ok' : 'err' };
   }
   const ok = d.code === 0 && d.data && d.data.isLogin;
   const prefix = ok
-    ? '✅ 登录有效！用户: ' + d.data.uname + ' (mid=' + d.data.mid + ')\\n'
-    : '❌ 未登录或 Cookie 无效\\n';
+    ? t('verify.biliLoginOk') + d.data.uname + ' (mid=' + d.data.mid + ')\\n'
+    : t('verify.biliLoginFail');
   return { text: prefix + JSON.stringify(d, null, 2).slice(0, 1500), tone: ok ? 'ok' : 'err' };
 }
 

@@ -1,6 +1,7 @@
 /**
  * 声明式 DOM / SVG 节点构建工具（ES Module，零字符串拼接 HTML）
  */
+import { t } from '../shared/i18n.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -111,10 +112,18 @@ const ICON_SPECS = {
   },
 };
 
+const ICON_TITLE_KEYS = {
+  ok: 'row.iconOkTitle',
+  fail: 'row.iconFailTitle',
+  cancel: 'row.iconCancelTitle',
+  pause: 'row.iconPauseTitle',
+  clock: 'row.iconQueueTitle',
+};
+
 export function iconSvg(name) {
   const spec = ICON_SPECS[name];
   if (!spec) return h('span');
-  return s('svg', spec.svg, spec.shapes.map((sh) => s(sh.tag, sh.attrs)));
+  return s('svg', { ...spec.svg, title: t(ICON_TITLE_KEYS[name]) || '' }, spec.shapes.map((sh) => s(sh.tag, sh.attrs)));
 }
 
 function retryIconSvg() {
@@ -128,7 +137,7 @@ export function retryButton(onRetry) {
   return h('button', {
     type: 'button',
     class: 'icon-btn retry-btn',
-    title: '下载重试',
+    title: t('row.retryTitle'),
     onClick: (e) => {
       if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
       onRetry();

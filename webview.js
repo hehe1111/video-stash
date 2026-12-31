@@ -6,33 +6,40 @@
 import * as rules from './src/webview/rules.js';
 import { createStatusLine, createLinkList } from './src/webview/components.js';
 import { spinner } from './src/webview/dom.js';
+import { setLang, getLang, t } from './src/shared/i18n.js';
 
 const vscode = acquireVsCodeApi();
 const $ = (id) => document.getElementById(id);
 const INIT = window.__INIT_STATE__ || {};
 const INIT_PLATFORM = INIT.platform === 'youtube' ? 'youtube' : 'bilibili';
+setLang(INIT.lang === 'en' ? 'en' : 'zh');
+document.documentElement.lang = getLang() === 'en' ? 'en' : 'zh-CN';
 
-// ---------- 平台展示文案配置 ----------
-const PLATFORM_UI = {
-  bilibili: {
-    subtitle: 'B 站高清视频下载 · Powered by Lux',
-    manualHint: '粘贴完整 Cookie（F12 → Network → 请求头 Cookie，需含 SESSDATA），粘贴后自动保存并验证：',
-    cookiePlaceholder: 'SESSDATA=xxx; bili_jct=xxx; DedeUserID=xxx; ...',
-    copyBtnText: '复制 lux -c 参数',
-    envLabel1: 'Go 运行时',
-    envLabel2: 'Lux 下载引擎',
-    linkPlaceholder: '粘贴 B 站视频链接（BV / b23.tv）…',
-  },
-  youtube: {
-    subtitle: 'YouTube 视频下载 · Powered by yt-dlp',
-    manualHint: '粘贴 YouTube Cookie（F12 → Network → 请求头 Cookie，需含 SAPISID 或 __Secure-3PSID），粘贴后自动保存：',
-    cookiePlaceholder: 'SID=xxx; SAPISID=xxx; __Secure-3PSID=xxx; ...',
-    copyBtnText: '复制 Cookie 文本',
-    envLabel1: 'Python 运行时',
-    envLabel2: 'yt-dlp 下载引擎',
-    linkPlaceholder: '粘贴 YouTube 链接（watch / youtu.be / shorts）…',
-  },
-};
+// ---------- 平台展示文案（随当前语言实时取 t()） ----------
+function getPlatformUi(p) {
+  const isYt = p === 'youtube';
+  return {
+    subtitle: t(isYt ? 'app.ytSubtitle' : 'app.biliSubtitle'),
+    manualHint: t(isYt ? 'pUi.ytManualHint' : 'pUi.biliManualHint'),
+    cookiePlaceholder: t(isYt ? 'pUi.ytCookiePlaceholder' : 'pUi.biliCookiePlaceholder'),
+    copyBtnText: t(isYt ? 'pUi.copyYt' : 'pUi.copyBili'),
+    envLabel1: t(isYt ? 'ui.ytRuntimeLabel' : 'ui.biliRuntimeLabel'),
+    envLabel2: t(isYt ? 'ui.ytEngineLabel' : 'ui.biliEngineLabel'),
+    linkPlaceholder: t(isYt ? 'ui.linkPlaceholderYt' : 'ui.linkPlaceholderBili'),
+  };
+}
+
+function applyStaticI18n() {
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    el.textContent = t(el.dataset.i18n);
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+    el.placeholder = t(el.dataset.i18nPlaceholder);
+  });
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+    el.title = t(el.dataset.i18nTitle);
+  });
+}
 
 function makePlatformCacheEntry(pd = {}) {
   const p = pd.platform === 'youtube' ? 'youtube' : (pd.env && pd.env.platform) || INIT_PLATFORM;
@@ -45,7 +52,7 @@ function makePlatformCacheEntry(pd = {}) {
     envOk: pd.envOk !== undefined ? Boolean(pd.envOk) : rules.formatEnvOk(p, env),
     summary,
     verify: pd.verify || { tested: false },
-    verifyResult: { text: '尚未验证', tone: '' },
+    verifyResult: { text: t('verify.notVerified'), tone: '' },
     queueSnapshot: Array.isArray(pd.queueSnapshot) ? pd.queueSnapshot : [],
   };
 }
@@ -79,7 +86,7 @@ function envLinesFor(p, env) {
 
 function buildStateForPlatform(p) {
   const c = platformCache[p];
-  const ui = PLATFORM_UI[p];
+  const ui = getPlatformUi(p);
   return {
     platform: p,
     dir: c.dir,
@@ -88,10 +95,10 @@ function buildStateForPlatform(p) {
     envOk: c.envOk,
     ...envLinesFor(p, c.env),
     cookieSaved: Boolean(c.summary.saved),
-    cookieLine: c.summary.saved ? { text: 'Cookie 已连接', tone: 'ok' } : { text: 'Cookie 未连接', tone: '' },
+    cookieLine: c.summary.saved ? { text: t('cookie.connected'), tone: 'ok' } : { text: t('cookie.disconnected'), tone: '' },
     verifyLine: rules.formatVerifyLine(c.verify),
     summaryText: rules.formatSummaryText(c.summary),
-    verifyResult: c.verifyResult || { text: '尚未验证', tone: '' },
+    verifyResult: c.verifyResult || { text: t('verify.notVerified'), tone: '' },
     envLabel1: ui.envLabel1,
     envLabel2: ui.envLabel2,
   };
@@ -102,8 +109,8 @@ const initBuilt = buildStateForPlatform(INIT_PLATFORM);
 // ---------- 单一视图状态树 ----------
 const state = {
   ...initBuilt,
-  verifyLine: INIT.verifyLine && INIT_PLATFORM === 'bilibili' ? INIT.verifyLine : initBuilt.verifyLine,
-  cdpStatus: { text: 'CDP 状态：未连接', tone: '' },
+  verifyLine: INIT.verifyLine && INIT_PLATFORM === 'bilibili' && getLang() === 'zh' ? INIT.verifyLine : initBuilt.verifyLine,
+  cdpStatus: { text: t('status.cdpInit'), tone: '' },
   envChecking: false,
   isChoosingDir: false,
   isDownloading: false,
@@ -259,8 +266,30 @@ function switchPlatformTo(next) {
   if (snap.length > 0) linkList.restoreRows(snap, {});
 
   $('cookieInput').value = '';
-  setState({ cdpStatus: { text: 'CDP 状态：已切换到 ' + PLATFORM_UI[next].envLabel2.split(' ')[0] + ' 平台上下文', tone: '' } });
+  setState({ cdpStatus: { text: t('status.cdpPrefix') + t('msg.switchedCtx', { engine: next === 'youtube' ? 'yt-dlp' : 'Lux' }), tone: '' } });
 }
+
+// ---------- 语言切换（中文 / English，默认中文，持久化到后端 workspaceState） ----------
+function applyLocalLanguage(lang) {
+  setLang(lang === 'en' ? 'en' : 'zh');
+  document.documentElement.lang = getLang() === 'en' ? 'en' : 'zh-CN';
+  const c = platformCache[state.platform];
+  state.verifyLine = rules.formatVerifyLine(c ? c.verify : { tested: false });
+  state.summaryText = rules.formatSummaryText(c ? c.summary : { saved: false });
+  state.cookieLine = state.cookieSaved ? { text: t('cookie.connected'), tone: 'ok' } : { text: t('cookie.disconnected'), tone: '' };
+  applyStaticI18n();
+}
+
+function switchLanguage(lang) {
+  const next = lang === 'en' ? 'en' : 'zh';
+  if (next === getLang()) return;
+  applyLocalLanguage(next);
+  render();
+  send({ type: 'setLanguage', lang: next });
+}
+
+$('langZhBtn').addEventListener('click', () => switchLanguage('zh'));
+$('langEnBtn').addEventListener('click', () => switchLanguage('en'));
 
 document.querySelectorAll('.platform-tab-btn').forEach((btn) => {
   btn.addEventListener('click', () => switchPlatformTo(btn.dataset.platform));
@@ -271,7 +300,10 @@ function render() {
   const locked = isLocked(state);
   const dirText = state.dir.trim();
   const isYt = state.platform === 'youtube';
-  const ui = PLATFORM_UI[state.platform];
+  const ui = getPlatformUi(state.platform);
+
+  $('langZhBtn').classList.toggle('active', getLang() === 'zh');
+  $('langEnBtn').classList.toggle('active', getLang() === 'en');
 
   // 平台切换 Tab：运行/排队/抓 Cookie 中禁用，其余空闲或暂停状态可切换
   const switchLocked = isPlatformSwitchLocked();
@@ -279,7 +311,7 @@ function render() {
     const active = btn.dataset.platform === state.platform;
     btn.classList.toggle('active', active);
     btn.disabled = switchLocked;
-    btn.title = switchLocked ? '有任务正在下载、排队或抓 Cookie 中，全部完成或全部暂停后可切换平台' : (active ? '当前平台' : '切换平台（两边队列独立保留）');
+    btn.title = switchLocked ? t('msg.switchLockedTip') : (active ? t('msg.tabCurrentTip') : t('msg.tabSwitchTip'));
   });
 
   $('siteSubtitle').textContent = ui.subtitle;
@@ -299,14 +331,14 @@ function render() {
   $('chooseDir').disabled = locked || state.isChoosingDir || !state.cookieSaved;
   $('addLinkBtn').disabled = locked || !dirText || !state.cookieSaved;
   $('quickLinkInput').disabled = locked || !dirText || !state.cookieSaved;
-  $('chooseDirLabel').textContent = state.isChoosingDir ? '正在打开…' : '选择保存目录';
+  $('chooseDirLabel').textContent = state.isChoosingDir ? t('ui.choosingDir') : t('ui.chooseDir');
   $('dirSpin').style.display = state.isChoosingDir ? 'inline-block' : 'none';
   if ($('dirPathInput').value !== state.dir) $('dirPathInput').value = state.dir;
 
   if (state.cookieFetching) {
-    $('stSaved').textContent = '正在抓取 Cookie…';
+    $('stSaved').textContent = t('cookie.fetching');
     $('stSaved').className = '';
-    $('stVerify').textContent = '清除旧 Cookie 并重新获取验证中';
+    $('stVerify').textContent = t('cookie.fetchingSub');
     $('stVerify').className = 'cookie-sub';
     $('cookieBadge').textContent = '● LOADING';
     $('cookieBadge').style.color = '#38bdf8';
@@ -333,12 +365,12 @@ function render() {
   $('envLabel1').textContent = state.envLabel1;
   $('envLabel2').textContent = state.envLabel2;
   $('envRow3').style.display = isYt ? 'flex' : 'none';
-  goLine.render(state.envChecking ? { text: '正在检测…', loading: true } : state.envGoLine);
-  luxLine.render(state.envChecking ? { text: '正在检测…', loading: true } : state.envLuxLine);
-  ffmpegLine.render(state.envChecking ? { text: '正在检测…', loading: true } : state.envFfmpegLine);
+  goLine.render(state.envChecking ? { text: t('ui.checking'), loading: true } : state.envGoLine);
+  luxLine.render(state.envChecking ? { text: t('ui.checking'), loading: true } : state.envLuxLine);
+  ffmpegLine.render(state.envChecking ? { text: t('ui.checking'), loading: true } : state.envFfmpegLine);
   $('recheckEnvBtn').disabled = state.envChecking;
   $('recheckSpin').style.display = state.envChecking ? 'inline-block' : 'none';
-  $('recheckLabel').textContent = state.envChecking ? '检测中…' : '重新检测 ↻';
+  $('recheckLabel').textContent = state.envChecking ? t('ui.rechecking') : t('ui.recheck');
 
   // 环境卡片底部：全局升级按钮（下载/排队/升级进行中禁用）
   const up = state.toolUpgrade || { running: false, text: '', ok: true };
@@ -350,22 +382,22 @@ function render() {
   $('upgradePythonBtn').style.display = isYt ? 'inline-block' : 'none';
 
   const envObj = state.env || {};
-  $('upgradeLuxBtn').textContent = envObj.luxInstalled ? '升级 Lux' : '安装 Lux';
-  $('upgradeGoBtn').textContent = envObj.goInstalled ? '升级 Go' : '安装 Go';
-  $('upgradeYtDlpBtn').textContent = envObj.ytDlpInstalled ? '升级 yt-dlp' : '安装 yt-dlp';
-  $('upgradePythonBtn').textContent = envObj.pythonInstalled ? '升级 Python' : '安装 Python';
-  $('upgradeFfmpegBtn').textContent = envObj.ffmpegInstalled ? '升级 FFmpeg' : '安装 FFmpeg';
+  $('upgradeLuxBtn').textContent = envObj.luxInstalled ? t('ui.upgradeLux') : t('ui.installLux');
+  $('upgradeGoBtn').textContent = envObj.goInstalled ? t('ui.upgradeGo') : t('ui.installGo');
+  $('upgradeYtDlpBtn').textContent = envObj.ytDlpInstalled ? t('ui.upgradeYtDlp') : t('ui.installYtDlp');
+  $('upgradePythonBtn').textContent = envObj.pythonInstalled ? t('ui.upgradePython') : t('ui.installPython');
+  $('upgradeFfmpegBtn').textContent = envObj.ffmpegInstalled ? t('ui.upgradeFfmpeg') : t('ui.installFfmpeg');
 
   const defaultTitles = {
-    upgradeLuxBtn: '通过 go install 安装/更新全局 lux.exe',
-    upgradeGoBtn: '通过 winget 官方包安装或升级全局 Go（不区分原安装方式）',
-    upgradeYtDlpBtn: '通过 pip 安装/升级全局 yt-dlp[default]（含匹配的 EJS 组件）',
-    upgradeFfmpegBtn: '下载最新 FFmpeg 压缩包原地覆盖更新全局安装目录（未安装则安装并加入 PATH）',
-    upgradePythonBtn: '通过 winget 官方包安装或升级全局 Python 3.13（不区分原安装方式）',
+    upgradeLuxBtn: t('ui.upLuxTitle'),
+    upgradeGoBtn: t('ui.upGoTitle'),
+    upgradeYtDlpBtn: t('ui.upYtDlpTitle'),
+    upgradeFfmpegBtn: t('ui.upFfmpegTitle'),
+    upgradePythonBtn: t('ui.upPythonTitle'),
   };
   for (const id of ['upgradeLuxBtn', 'upgradeGoBtn', 'upgradeYtDlpBtn', 'upgradeFfmpegBtn', 'upgradePythonBtn']) {
     $(id).disabled = upDisabled;
-    $(id).title = locked ? '有任务正在下载或排队，全部完成或全部暂停后才能升级全局组件' : defaultTitles[id];
+    $(id).title = locked ? t('ui.upgradeLockedTitle') : defaultTitles[id];
   }
   $('toolUpgradeStatus').style.display = up.text ? 'block' : 'none';
   $('toolUpgradeStatus').className = 'tool-upgrade-status' + (up.text ? (up.ok === false ? ' err' : up.running ? '' : ' ok') : '');
@@ -391,7 +423,7 @@ function render() {
 
   const rowIds = linkList.getRowIds();
   $('emptyQueueTip').style.display = rowIds.length === 0 ? 'block' : 'none';
-  $('queueCountLabel').textContent = rowIds.length + ' 个任务';
+  $('queueCountLabel').textContent = t('ui.taskCount', { n: rowIds.length });
   $('clearQueueBtn').disabled = rowIds.length === 0;
 
   const hasActiveRows = rowsData.some((r) => r.taskStatus === 'running' || r.taskStatus === 'queued');
@@ -406,12 +438,12 @@ function setState(patch) {
 
 function startToolUpgrade(tool) {
   if (isLocked(state) || (state.toolUpgrade && state.toolUpgrade.running)) return;
-  setState({ toolUpgrade: { tool, running: true, ok: true, text: '等待确认升级…' } });
+  setState({ toolUpgrade: { tool, running: true, ok: true, text: t('ui.upgradeWaitingConfirm') } });
   send({ type: 'upgradeTool', tool });
 }
 
 function postCdpStatusLocal(text, ok) {
-  setState({ cdpStatus: { text: 'CDP 状态：' + text, tone: ok ? 'ok' : '' } });
+  setState({ cdpStatus: { text: t('status.cdpPrefix') + text, tone: ok ? 'ok' : '' } });
 }
 
 // ---------- 声明式按钮命令绑定表 ----------
@@ -442,7 +474,7 @@ const COMMAND_BINDINGS = [
   }],
   ['chooseDir', 'click', () => {
     if (isLocked(state)) return;
-    setState({ isChoosingDir: true, cdpStatus: { text: 'CDP 状态：已点击选择目录，正在请求打开系统目录窗口…（若未看到弹窗，请按 Alt+Tab 查看是否被其他窗口遮挡）', tone: '' } });
+    setState({ isChoosingDir: true, cdpStatus: { text: t('status.cdpPrefix') + t('msg.dirReq'), tone: '' } });
     send({ type: 'chooseDir', currentDir: state.dir.trim() });
     clearTimeout(chooseDirFallbackTimer);
     chooseDirFallbackTimer = setTimeout(() => setState({ isChoosingDir: false }), 15000);
@@ -470,7 +502,7 @@ const COMMAND_BINDINGS = [
     // 已完成的 done 项自动跳过不再入队（避免先闪一下加载再变回已完成）；暂停项保留原进度位置等待续传
     const pending = rows.filter((r) => r.taskStatus !== 'done' && r.taskStatus !== 'running' && r.taskStatus !== 'queued');
     if (pending.length === 0) {
-      postCdpStatusLocal('所有任务均已完成，已自动跳过（如需重新下载请先删除该条再重新添加）', true);
+      postCdpStatusLocal(t('msg.startSkipped'), true);
       return;
     }
     pending.forEach((r) => {
@@ -543,7 +575,7 @@ $('cookieInput').addEventListener('input', () => {
   pasteTimer = setTimeout(() => {
     const cookie = $('cookieInput').value.trim();
     if (rules.isPasteCookieReady(cookie)) {
-      setState({ verifyResult: { ...state.verifyResult, text: '正在验证粘贴的 Cookie…' } });
+      setState({ verifyResult: { ...state.verifyResult, text: t('msg.verifyingPaste') } });
       send({ type: 'saveAndVerify', cookie });
     }
   }, 800);
@@ -600,7 +632,7 @@ const messageHandlers = {
     const verifyLine = rules.formatVerifyLine(msg.verify);
     setState({
       cookieSaved: s.saved,
-      cookieLine: s.saved ? { text: 'Cookie 已连接', tone: 'ok' } : { text: 'Cookie 未连接', tone: '' },
+      cookieLine: s.saved ? { text: t('cookie.connected'), tone: 'ok' } : { text: t('cookie.disconnected'), tone: '' },
       summaryText: rules.formatSummaryText(s),
       verifyLine,
     });
@@ -636,11 +668,16 @@ const messageHandlers = {
       const snap = platformCache[msg.platform].queueSnapshot || [];
       if (snap.length) linkList.restoreRows(snap, {});
     }
-    postCdpStatusLocal('后台任务仍在停止中，请稍候 1 秒后再切换平台');
+    postCdpStatusLocal(t('msg.waitStop'));
   },
   cdpStatus(msg) {
     if (msg.platform && msg.platform !== state.platform) return;
-    setState({ cdpStatus: { text: 'CDP 状态：' + msg.text, tone: msg.ok ? 'ok' : '' } });
+    setState({ cdpStatus: { text: t('status.cdpPrefix') + msg.text, tone: msg.ok ? 'ok' : '' } });
+  },
+  languageChanged(msg) {
+    if (!msg.lang || msg.lang === getLang()) return;
+    applyLocalLanguage(msg.lang);
+    render();
   },
   fetchCookieDone(msg) {
     if (msg.platform && msg.platform !== state.platform) return;
@@ -739,5 +776,6 @@ window.addEventListener('message', (e) => {
 });
 
 // 首次渲染同步初始状态
+applyStaticI18n();
 render();
 send({ type: 'ready' });

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
+import { t } from '../shared/i18n.js';
 
 export const LUX_MODULE = 'github.com/iawia002/lux';
 export const FFMPEG_ZIP_URL = 'https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-win64-gpl.zip';
@@ -72,23 +73,23 @@ export function refreshProcessPathFromRegistry() {
 /** Go / Python 统一安装+升级流程（同一 winget 流程，按未装或已装自动安装或请求升级） */
 export async function installOrUpgradeRuntimeFlow({ runtime, proxy = '', onStage }) {
   const pkg = RUNTIME_PACKAGES[runtime];
-  if (!pkg) throw new Error('未知的运行时类型：' + runtime);
+  if (!pkg) throw new Error(t('updater.unknownRuntime', { type: runtime }));
   if (process.platform !== 'win32') {
-    throw new Error(`当前系统未启用自动安装（为避免不同发行版权限分支，请前往官网安装/升级 ${pkg.label}：${pkg.downloadUrl}）`);
+    throw new Error(t('updater.nonWinMsg', { label: pkg.label, url: pkg.downloadUrl }));
   }
 
   const winget = getWingetCommand();
-  onStage && onStage(`正在通过 winget 安装/升级 ${pkg.label}（如出现 UAC 授权框请允许）…`);
+  onStage && onStage(t('updater.wingetStage', { label: pkg.label }));
   const r = await runCommandCapture(winget, buildWingetInstallArgs(pkg.id, proxy), {
     timeoutMs: 600000,
     onLine: (l) => {
-      if (isMeaningfulStepLine(l) && onStage) onStage(`winget：${l.replace(/^.*?(\(winget|msstore\)|：|:)\s*/i, '').slice(0, 80)}`);
+      if (isMeaningfulStepLine(l) && onStage) onStage(`winget: ${l.replace(/^.*?(\(winget|msstore\)|：|:)\s*/i, '').slice(0, 80)}`);
     },
   });
 
   refreshProcessPathFromRegistry();
   if (!isWingetSuccessOrAlready(r.code, r.stdout + '\n' + r.stderr)) {
-    throw new Error(`${pkg.label} winget 安装/升级未完成（code=${r.code}）：${(r.tail || '无详细输出').slice(0, 200)}。也可手动前往 ${pkg.downloadUrl} 安装`);
+    throw new Error(t('updater.wingetFail', { label: pkg.label, code: r.code, msg: (r.tail || 'no output').slice(0, 200), url: pkg.downloadUrl }));
   }
   return { ok: true, label: pkg.label };
 }
@@ -153,7 +154,7 @@ export function findExtractedZipRoot(extractDir) {
     const sub = path.join(extractDir, entry.name);
     if (fs.existsSync(path.join(sub, 'bin', exeName))) return sub;
   }
-  throw new Error('压缩包内未找到 bin/ffmpeg 目录结构');
+  throw new Error(t('updater.zipNoFfmpeg'));
 }
 
 /** 将解压出的内容合并覆盖到目标目录（不删除目录内其它无关文件；已有 bin 先备份到 backupDir 以便回滚） */
@@ -279,40 +280,41 @@ export async function upgradeFfmpegFlow({ currentFfmpegPath, proxy = '', onStage
   fs.mkdirSync(extractDir, { recursive: true });
 
   try {
-    onStage && onStage('正在下载 FFmpeg 最新构建压缩包（约 150MB，走当前代理）…');
+    onStage && onStage(t('updater.dlFfStage'));
     const curlArgs = ['-L', '--fail', '--retry', '2', '--connect-timeout', '15', '--max-time', '360', '-sS', '-o', zipPath];
     if (proxy) curlArgs.push('--proxy', proxy);
     curlArgs.push(FFMPEG_ZIP_URL);
     const dl = await runCommandCapture(getWindowsCurlExe(), curlArgs, { timeoutMs: 380000 });
     if (dl.code !== 0 || !fs.existsSync(zipPath) || fs.statSync(zipPath).size < 1024 * 1024) {
-      throw new Error('下载 FFmpeg 压缩包失败：' + (dl.tail || `exit=${dl.code}`));
+      throw new Error(t('updater.dlFfFail', { msg: dl.tail || `exit=${dl.code}` }));
     }
 
-    onStage && onStage('压缩包下载完成，正在解压…');
+    onStage && onStage(t('updater.extractingStage'));
     const ex = await runCommandCapture(getWindowsTarExe(), ['-xf', zipPath, '-C', extractDir], { timeoutMs: 120000 });
-    if (ex.code !== 0) throw new Error('解压失败：' + (ex.tail || `exit=${ex.code}`));
+    if (ex.code !== 0) throw new Error(t('updater.extractFail', { msg: ex.tail || `exit=${ex.code}` }));
 
     const srcRoot = findExtractedZipRoot(extractDir);
-    onStage && onStage(`正在写入全局安装目录 ${plan.targetDir} …`);
+    onStage && onStage(t('updater.writingFfStage', { dir: plan.targetDir }));
     copyExtractedToTarget(srcRoot, plan.targetDir, backupDir);
 
-    onStage && onStage('正在验证新版本可用性…');
+    onStage && onStage(t('updater.verifyFfStage'));
     const ver = await runCommandCapture(plan.ffmpegExePath, ['-version'], { timeoutMs: 15000 });
     if (ver.code !== 0) {
       restoreTargetBinFromBackup(plan.targetDir, backupDir);
-      throw new Error('新版 ffmpeg 验证未通过，已自动回滚原版本：' + (ver.tail || ''));
+      throw new Error(t('updater.rollbackFail', { msg: ver.tail || '' }));
     }
 
     if (plan.needsPathRegister) {
-      onStage && onStage('正在将 FFmpeg 加入用户 PATH（当前会话立即生效）…');
+      onStage && onStage(t('updater.pathStage'));
       prependUserPath(path.join(plan.targetDir, 'bin'));
     }
 
     const versionLine = (ver.stdout || '').split(/\r?\n/)[0] || '';
+    const cleanVer = formatFfmpegVersion(versionLine);
     return {
       ok: true,
-      version: formatFfmpegVersion(versionLine),
-      message: `已更新到 ${formatFfmpegVersion(versionLine)}（全局路径：${plan.ffmpegExePath}）`,
+      version: cleanVer,
+      message: t('updater.ffDoneMsg', { ver: cleanVer, path: plan.ffmpegExePath }),
       plan,
     };
   } finally {
@@ -322,18 +324,18 @@ export async function upgradeFfmpegFlow({ currentFfmpegPath, proxy = '', onStage
 
 /** yt-dlp 全局升级：python -m pip install -U yt-dlp[default]（自动对齐安装匹配的 yt-dlp-ejs） */
 export async function upgradeYtDlpFlow({ pythonBin, pythonPrefix = [], proxy = '', onStage }) {
-  onStage && onStage('正在通过 pip 升级全局 yt-dlp（含官方匹配的 EJS 组件）…');
+  onStage && onStage(t('updater.ytStage'));
   const args = [...(pythonPrefix || []), ...buildYtDlpUpgradeArgs(proxy)];
   const r = await runCommandCapture(pythonBin || 'python', args, { timeoutMs: 300000 });
   if (r.code !== 0) {
-    throw new Error('pip 升级失败：' + (r.tail || `exit=${r.code}`));
+    throw new Error(t('updater.pipFail', { msg: r.tail || `exit=${r.code}` }));
   }
   const text = r.stdout || '';
-  const okLine = (text.split(/\r?\n/).filter((l) => l.includes('Successfully installed') || l.includes('Requirement already satisfied')).slice(-1)[0] || '已完成').trim();
+  const okLine = (text.split(/\r?\n/).filter((l) => l.includes('Successfully installed') || l.includes('Requirement already satisfied')).slice(-1)[0] || 'Done').trim();
   const isNewInstall = text.includes('Successfully installed');
   return {
     ok: true,
-    message: isNewInstall ? `yt-dlp 全局升级完成：${okLine.slice(0, 90)}` : `yt-dlp 当前已是最新版本（无需更新）`,
+    message: isNewInstall ? t('updater.ytNewMsg', { detail: okLine.slice(0, 90) }) : t('updater.ytAlreadyMsg'),
     detail: okLine,
   };
 }
@@ -346,17 +348,17 @@ export async function upgradeLuxFlow({ goBin = 'go', luxBinPath, proxy = '', onS
       env.HTTPS_PROXY = proxy;
       env.HTTP_PROXY = proxy;
     }
-    return runCommandCapture(goBin, buildLuxInstallArgs(), { env, timeoutMs: 300000, onLine: (l) => onStage && onStage('正在拉取源码并编译：' + l.slice(0, 80)) });
+    return runCommandCapture(goBin, buildLuxInstallArgs(), { env, timeoutMs: 300000, onLine: (l) => onStage && onStage(t('updater.luxCompiling', { msg: l.slice(0, 80) })) });
   };
 
-  onStage && onStage('正在通过 Go 镜像源拉取 Lux 最新源码并编译…');
+  onStage && onStage(t('updater.luxStage1'));
   let r = await tryOnce('https://goproxy.cn,direct', false);
   if (r.code !== 0) {
-    onStage && onStage('镜像源失败，尝试官方源配合代理重试…');
+    onStage && onStage(t('updater.luxRetryProxy'));
     r = await tryOnce('https://proxy.golang.org,direct', true);
   }
   if (r.code !== 0) {
-    throw new Error('go install 失败：' + (r.tail || `exit=${r.code}`));
+    throw new Error(t('updater.luxFail', { msg: r.tail || `exit=${r.code}` }));
   }
 
   let version = '';
@@ -364,10 +366,10 @@ export async function upgradeLuxFlow({ goBin = 'go', luxBinPath, proxy = '', onS
     const goM = execText(goBin, ['version', '-m', luxBinPath], 15000);
     version = shortenPseudoVersion(parseLuxModuleVersionFromGoM(goM));
   }
-  const shortTag = version || '最新 master 构建';
+  const shortTag = version || t('updater.luxFallbackBuild');
   return {
     ok: true,
     version: shortTag,
-    message: `Lux 已重新编译并覆盖全局 ${luxBinPath || 'GOPATH/bin/lux.exe'}（构建版本 ${shortTag}）`,
+    message: t('updater.luxDoneMsg', { path: luxBinPath || 'GOPATH/bin/lux.exe', ver: shortTag }),
   };
 }

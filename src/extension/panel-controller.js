@@ -13,6 +13,7 @@ import { createLuxAdapter } from './adapters/lux-adapter.js';
 import { createYtdlpAdapter, normalizeProxy, detectWindowsSystemProxy } from './adapters/ytdlp-adapter.js';
 import { upgradeYtDlpFlow, upgradeLuxFlow, upgradeFfmpegFlow, resolveFfmpegTargetDir, installOrUpgradeRuntimeFlow } from './updater.js';
 import { renderPanelHtml } from './html-template.js';
+import { setLang, getLang, t } from '../shared/i18n.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -25,6 +26,7 @@ export class PanelController {
   constructor(context) {
     this.context = context;
     this.panel = null;
+    setLang(context.workspaceState.get('uiLanguage', 'zh'));
     this.platform = normalizePlatform(context.workspaceState.get('activePlatform', 'bilibili'));
 
     this.adapters = {
@@ -208,7 +210,7 @@ export class PanelController {
       try {
         await handler(msg);
       } catch (err) {
-        this.postCdpStatus('操作出错：' + (err instanceof Error ? err.message : String(err)));
+        this.postCdpStatus(t('backend.actionError', { msg: (err instanceof Error ? err.message : String(err)) }));
       }
     });
     await this.renderInitialHtml();
@@ -256,8 +258,9 @@ export class PanelController {
         platformData: { bilibili: bili, youtube: yt },
         backendTaskStates: this.luxRunner.getActiveTaskStates(),
         toolUpgradeState: this.toolUpgradeState,
+        lang: getLang(),
         version: (this.context.extension && this.context.extension.packageJSON && this.context.extension.packageJSON.version) || '',
-        verifyLine: { text: '验证状态：尚未测试', tone: '' },
+        verifyLine: { text: t('verify.untested'), tone: '' },
       };
       this.panel.webview.html = renderPanelHtml({
         cspSource: this.panel.webview.cspSource,
@@ -299,8 +302,15 @@ export class PanelController {
         this.post({ type: 'envStatus', platform, env: this.checkEnvSyncFor(platform) });
         await this.pushSummary(platform);
         if (await this.cdpLogin.isAlive()) {
-          this.postCdpStatus('检测到有受控 Chrome 已在运行（可直接点「立即手动抓一次 Cookie」）');
+          this.postCdpStatus(t('backend.cdpAliveTip'));
         }
+      },
+      setLanguage: async (msg) => {
+        const next = msg.lang === 'en' ? 'en' : 'zh';
+        setLang(next);
+        await ctx.workspaceState.update('uiLanguage', getLang());
+        this.post({ type: 'languageChanged', lang: getLang() });
+        await this.pushSummary(this.platform);
       },
       switchPlatform: async (msg) => {
         const next = normalizePlatform(msg.platform);
@@ -349,7 +359,7 @@ export class PanelController {
           return;
         }
         if (this.luxRunner.isBusy()) {
-          this.toolUpgradeState = { tool, running: false, ok: false, text: '有任务正在下载或排队中，请先完成或全部暂停后再升级' };
+          this.toolUpgradeState = { tool, running: false, ok: false, text: t('backend.upgradeBusyText') };
           this.post({ type: 'toolUpgradeState', ...this.toolUpgradeState });
           return;
         }
@@ -363,38 +373,34 @@ export class PanelController {
         if (tool === 'lux') {
           bEnv = checkLocalEnvSync();
           if (!bEnv.goInstalled) {
-            vscode.window.showWarningMessage('未检测到 Go，请先点击「安装 Go」按钮安装 Go 后再安装 Lux');
+            vscode.window.showWarningMessage(t('backend.upLuxNeedGo'));
             return;
           }
           const luxTarget = bEnv.luxBin || getLuxBin();
-          confirmDetail = `将执行 go install github.com/iawia002/lux@master，重新编译并写入本机全局 Lux：\n${luxTarget}\n（已装则更新，未装则直接安装；自动使用国内镜像加速，失败回退官方代理）`;
+          confirmDetail = t('backend.upLuxDetail', { target: luxTarget });
         } else if (tool === 'go' || tool === 'python') {
           ytProxy = normalizeProxy(detectWindowsSystemProxy());
-          const isGo = tool === 'go';
-          const envObj = isGo ? checkLocalEnvSync() : checkYoutubeEnvSync();
-          const already = isGo ? Boolean(envObj.goInstalled) : Boolean(envObj.pythonInstalled);
-          confirmDetail = `将通过 Windows 自带 winget 官方包源${already ? '升级' : '安装'} ${labelMap[tool]}（包 ID：${isGo ? 'GoLang.Go' : 'Python.Python.3.13'}）：\nwinget install -e --id ${isGo ? 'GoLang.Go' : 'Python.Python.3.13'} --silent\n统一使用这一条命令处理安装与升级，不判断原安装方式；如弹出系统 UAC 授权窗口请点击允许。`;
+          confirmDetail = t(tool === 'go' ? 'backend.upGoDetail' : 'backend.upPythonDetail');
         } else if (tool === 'ytdlp') {
           yEnv = checkYoutubeEnvSync();
           if (!yEnv.pythonInstalled) {
-            vscode.window.showWarningMessage('未检测到 Python，请先点击「安装 Python」安装 Python 后再安装 yt-dlp');
+            vscode.window.showWarningMessage(t('backend.upYtNeedPy'));
             return;
           }
           ytProxy = normalizeProxy(this.getProxy('youtube'));
-          confirmDetail = `将通过 pip 安装/升级当前全局 Python 环境的 yt-dlp：\npython -m pip install -U "yt-dlp[default]"\n未装则直接安装、已装则升级；同时自动对齐官方匹配的 yt-dlp-ejs 版本。${ytProxy ? `\n网络走代理：${ytProxy}` : ''}`;
+          confirmDetail = t('backend.upYtDetail', { proxyLine: ytProxy ? t('backend.upYtProxyLine', { proxy: ytProxy }) : '' });
         } else {
           yEnv = checkYoutubeEnvSync();
           ytProxy = normalizeProxy(this.getProxy('youtube'));
           const plan = resolveFfmpegTargetDir(yEnv.ffmpegBin || '');
           confirmDetail = plan.needsPathRegister
-            ? `将下载最新 FFmpeg 构建压缩包安装到：\n${plan.targetDir}\n并自动把其 bin 目录加入用户 PATH（当前插件立即生效，新开的终端也可直接使用全局 ffmpeg）。`
-            : `将下载最新 FFmpeg 构建压缩包，原地覆盖更新当前生效的全局安装目录：\n${plan.targetDir}\n不改动 PATH，本机所有终端的全局 ffmpeg 命令同步变为新版本（带备份回滚保护）。`;
+            ? t('backend.upFfManagedDetail', { dir: plan.targetDir })
+            : t('backend.upFfInPlaceDetail', { dir: plan.targetDir });
         }
 
         const toolLabel = labelMap[tool];
-
-        const actionWord = (tool === 'go' || tool === 'python' || tool === 'lux' || tool === 'ytdlp' || tool === 'ffmpeg') ? '安装 / 升级' : '升级';
-        const pick = await vscode.window.showWarningMessage(`确认对 ${toolLabel} 执行全局安装 / 升级吗？`, { modal: true, detail: confirmDetail }, actionWord);
+        const actionWord = t('backend.upActionBtn');
+        const pick = await vscode.window.showWarningMessage(t('backend.upConfirmTitle', { label: toolLabel }), { modal: true, detail: confirmDetail }, actionWord);
         if (pick !== actionWord) {
           this.toolUpgradeState = { tool, running: false, ok: true, text: '' };
           this.post({ type: 'toolUpgradeState', ...this.toolUpgradeState });
@@ -402,13 +408,13 @@ export class PanelController {
         }
         // 模态确认期间可能用户又点了开始下载，执行前再次校验
         if (this.luxRunner.isBusy()) {
-          this.toolUpgradeState = { tool, running: false, ok: false, text: '检测到下载任务已启动，本次升级已取消' };
+          this.toolUpgradeState = { tool, running: false, ok: false, text: t('backend.upDuringModalBusy') };
           this.post({ type: 'toolUpgradeState', ...this.toolUpgradeState });
           return;
         }
 
         this.upgradingTool = tool;
-        this.toolUpgradeState = { tool, running: true, ok: true, text: '正在准备升级…' };
+        this.toolUpgradeState = { tool, running: true, ok: true, text: t('backend.upPreparing') };
         this.post({ type: 'toolUpgradeState', ...this.toolUpgradeState });
 
         let lastStageAt = 0;
@@ -440,18 +446,18 @@ export class PanelController {
 
           let finalText = result.message;
           if (tool === 'go') {
-            finalText = newEnv.goInstalled ? `Go 当前已就绪：${newEnv.goVersion || '已安装'}` : 'Go 安装命令已结束，但未自动探测到（可点「重新检测」或重载窗口）';
+            finalText = newEnv.goInstalled ? t('backend.goReady', { ver: newEnv.goVersion || t('backend.installedShort') }) : t('backend.goNotDetected');
           } else if (tool === 'python') {
-            finalText = newEnv.pythonInstalled ? `Python 当前已就绪：${newEnv.pythonVersion || '已安装'}` : 'Python 安装命令已结束，但未自动探测到（可点「重新检测」或重载窗口）';
+            finalText = newEnv.pythonInstalled ? t('backend.pyReady', { ver: newEnv.pythonVersion || t('backend.installedShort') }) : t('backend.pyNotDetected');
           }
           this.toolUpgradeState = { tool, running: false, ok: true, text: finalText };
           this.post({ type: 'toolUpgradeState', ...this.toolUpgradeState });
-          vscode.window.showInformationMessage('VideoStash：' + finalText);
+          vscode.window.showInformationMessage(t('backend.upDonePrefix') + finalText);
         } catch (err) {
           const msgText = err && err.message ? err.message : String(err);
           this.toolUpgradeState = { tool, running: false, ok: false, text: msgText.slice(0, 180) };
           this.post({ type: 'toolUpgradeState', ...this.toolUpgradeState });
-          vscode.window.showWarningMessage(`VideoStash ${toolLabel} 安装/升级未完成：` + msgText.slice(0, 300));
+          vscode.window.showWarningMessage(t('backend.upFailPrefix', { label: toolLabel }) + msgText.slice(0, 300));
         } finally {
           this.upgradingTool = '';
         }
@@ -475,7 +481,7 @@ export class PanelController {
       },
       stopPoll: async () => {
         this.cdpLogin.stopPolling();
-        this.postCdpStatus('已停止自动监听，可随时点击「立即手动抓一次 Cookie」');
+        this.postCdpStatus(t('backend.pollStopped'));
       },
       saveLeftWidth: async (msg) => {
         if (typeof msg.width === 'number' && msg.width >= 340) {
@@ -508,11 +514,11 @@ export class PanelController {
       chooseDir: async (msg) => {
         try {
           this.post({ type: 'dirChoosing', platform: this.platform });
-          this.postCdpStatus('后端已收到选择目录请求，正在弹出系统目录窗口…（若未看到，请按 Alt+Tab 检查窗口后方）');
+          this.postCdpStatus(t('backend.dirChooseReq'));
           await vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
           const currentDir = msg.currentDir || this.getDir(this.platform);
           const options = {
-            title: '选择视频保存目录',
+            title: t('backend.dirTitle'),
             canSelectFiles: false,
             canSelectFolders: true,
             canSelectMany: false,
@@ -524,13 +530,14 @@ export class PanelController {
             const key = this.platform === 'youtube' ? 'downloadDir_youtube' : 'downloadDir';
             await ctx.workspaceState.update(key, dir);
             this.post({ type: 'dirSelected', platform: this.platform, dir });
-            this.post({ type: 'dirChooseDone', platform: this.platform, ok: true, message: '已选择保存目录：' + dir });
+            this.post({ type: 'dirChooseDone', platform: this.platform, ok: true, message: t('backend.dirSelected', { dir }) });
           } else {
-            this.post({ type: 'dirChooseDone', platform: this.platform, ok: false, message: '已取消目录选择' });
+            this.post({ type: 'dirChooseDone', platform: this.platform, ok: false, message: t('backend.dirCancelled') });
           }
         } catch (err) {
-          this.post({ type: 'dirChooseDone', platform: this.platform, ok: false, message: '打开目录选择框失败：' + (err && err.message ? err.message : String(err)) });
-          vscode.window.showErrorMessage('打开目录选择框失败：' + (err && err.message ? err.message : String(err)));
+          const m = t('backend.dirOpenFail', { msg: (err && err.message ? err.message : String(err)) });
+          this.post({ type: 'dirChooseDone', platform: this.platform, ok: false, message: m });
+          vscode.window.showErrorMessage(m);
         }
       },
       saveDir: async (msg) => {
@@ -547,8 +554,8 @@ export class PanelController {
           isDir = false;
         }
         if (!isDir) {
-          vscode.window.showWarningMessage('保存目录不存在或不是有效文件夹，无法打开：' + (dir || '(空)'));
-          this.postCdpStatus('打开目录失败：目录不存在（' + dir + '）');
+          vscode.window.showWarningMessage(t('backend.dirNotExistWarn', { dir: dir || '(empty)' }));
+          this.postCdpStatus(t('backend.dirNotExistStatus', { dir }));
           return;
         }
         if (process.platform === 'win32') {
@@ -561,11 +568,11 @@ export class PanelController {
       requestClearQueue: async () => {
         if (this.luxRunner.isDownloadingNow()) {
           const pick = await vscode.window.showWarningMessage(
-            '当前有任务正在下载中。清空队列将同时终止正在下载的任务，确定清空全部队列吗？',
+            t('backend.clearConfirmMsg'),
             { modal: true },
-            '清空并终止'
+            t('backend.clearConfirmBtn')
           );
-          if (pick !== '清空并终止') return;
+          if (pick !== t('backend.clearConfirmBtn')) return;
         }
         this.luxRunner.cancelAll();
         this.queueSnapshots[this.platform] = [];
@@ -574,7 +581,7 @@ export class PanelController {
       },
       cancelDownload: async (msg) => {
         if (this.luxRunner.cancel(msg.id)) {
-          this.postCdpStatus('已发送终止指令，正在停止对应下载进程…');
+          this.postCdpStatus(t('backend.cancelSent'));
         }
       },
       recheckEnv: async (msg) => {
@@ -598,7 +605,7 @@ export class PanelController {
         const cookie = await this.cookieStores[platform].getRaw();
         const dir = String(msg.dir || '').trim();
         if (!cookie) {
-          vscode.window.showWarningMessage('尚未保存 Cookie，请先在上方获取 Cookie');
+          vscode.window.showWarningMessage(t('backend.noCookieWarn'));
           this.post({ type: 'downloadEnd', platform, successCount: 0, failCount: 0 });
           return;
         }
@@ -614,7 +621,7 @@ export class PanelController {
           if (msg.proxy !== undefined) await ctx.workspaceState.update('youtubeProxy', rawProxyInput.trim());
           proxy = normalizeProxy(rawProxyInput);
         }
-        this.postCdpStatus(`开始下载 ${items.length} 个 ${adapter.label} 视频，输出目录：${dir}`, true);
+        this.postCdpStatus(t('backend.startBatchStatus', { n: items.length, label: platform === 'youtube' ? 'YouTube' : (getLang() === 'en' ? 'Bilibili' : 'B 站'), dir }), true);
         await this.luxRunner.runBatch(items, dir, cookie, { platform, proxy });
       },
       pauseAllDownloads: async () => {
@@ -622,7 +629,7 @@ export class PanelController {
       },
       pauseDownload: async (msg) => {
         if (this.luxRunner.pause(msg.id)) {
-          this.postCdpStatus('已发送暂停指令，正在停止该任务并保留进度…');
+          this.postCdpStatus(t('backend.pauseSent'));
         }
       },
       retryOne: runSingleAgain,
@@ -630,20 +637,20 @@ export class PanelController {
       importCookieFile: async () => {
         const p = this.platform;
         const picked = await vscode.window.showOpenDialog({
-          title: `选择之前保存的 ${this.adapters[p].label} Cookie 文件（纯文本，一行 Cookie 字符串）`,
+          title: t('backend.importTitle', { label: this.adapters[p].label }),
           canSelectMany: false,
-          filters: { '文本文件': ['txt'] },
+          filters: { Text: ['txt'] },
         });
         if (!picked || !picked[0]) return;
         const raw = fs.readFileSync(picked[0].fsPath, 'utf8').trim().split(/\r?\n/)[0].trim();
         if (!raw.includes('=')) {
-          vscode.window.showWarningMessage('文件内容不像有效的 Cookie 字符串');
+          vscode.window.showWarningMessage(t('backend.importBadFile'));
           return;
         }
         const ok = await this.saveAndVerify(raw, p);
         this.postCdpStatus(ok
-          ? `✅ 已从文件导入 ${this.adapters[p].label} Cookie 并验证登录有效，已存入 SecretStorage。`
-          : `已从文件导入并保存 Cookie，但 ${this.adapters[p].label} 验证未通过（可能已过期或需代理），仍可尝试下载`, ok);
+          ? t('backend.importOk', { label: this.adapters[p].label })
+          : t('backend.importSavedVerifyFail', { label: this.adapters[p].label }), ok);
       },
       saveAndVerify: async (msg) => {
         await this.saveAndVerify(msg.cookie, msg.platform || this.platform);
@@ -652,7 +659,7 @@ export class PanelController {
         const p = this.platform;
         const raw = await this.cookieStores[p].getRaw();
         if (!raw) {
-          this.post({ type: 'verifyResult', platform: p, error: '还没有保存 Cookie' });
+          this.post({ type: 'verifyResult', platform: p, error: t('backend.noCookieVerify') });
           return;
         }
         await this.runVerify(raw, p);
@@ -661,15 +668,15 @@ export class PanelController {
         const p = this.platform;
         const raw = await this.cookieStores[p].getRaw();
         if (!raw) {
-          vscode.window.showWarningMessage('尚未保存 Cookie');
+          vscode.window.showWarningMessage(t('backend.noCookieShort'));
           return;
         }
         if (p === 'youtube') {
           await vscode.env.clipboard.writeText(raw);
-          vscode.window.showInformationMessage('已复制 YouTube Cookie 文本到剪贴板');
+          vscode.window.showInformationMessage(t('backend.copiedYtCookie'));
         } else {
           await vscode.env.clipboard.writeText(`lux -c "${raw}"`);
-          vscode.window.showInformationMessage('已复制 lux -c "<cookie>" 命令到剪贴板');
+          vscode.window.showInformationMessage(t('backend.copiedLuxCmd'));
         }
       },
       clear: async () => {
@@ -677,7 +684,7 @@ export class PanelController {
         await this.cookieStores[p].clear();
         this.verifyStates[p] = { tested: false };
         await this.pushSummary(p);
-        this.post({ type: 'verifyResult', platform: p, error: '已清除 Cookie' });
+        this.post({ type: 'verifyResult', platform: p, error: t('backend.cookieCleared') });
       },
     };
   }
