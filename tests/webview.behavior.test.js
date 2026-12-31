@@ -153,6 +153,7 @@ const PAGE_TEST_SCRIPT = `(async function() {
   results.recheckSentMsg = Boolean(lastMsg('recheckEnv'));
   window.__sendFromExt({ type: 'envStatus', env: { goInstalled: true, goVersion: 'go1.23.1', luxInstalled: true, luxVersion: 'v0.0.0' } });
   results.envOkText = $('stGo').textContent.includes('go1.23.1') && $('stGo').className === 'ok' && $('recheckEnvBtn').disabled === false && envCard.getBoundingClientRect().height === envH0;
+  results.envBadgeNotStretched = $('stGo').querySelector('.env-badge').getBoundingClientRect().width <= 20;
 
   // 7. 目录选择：chooseDir 点击锁定与反馈、dirSelected、openDir、saveDir、清空目录禁用
   clearSent();

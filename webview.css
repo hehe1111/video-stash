@@ -82,7 +82,7 @@ input.dir-input:disabled { opacity: 0.55; }
 /* 运行环境卡 */
 .kv-line { display: flex; justify-content: space-between; align-items: center; height: 36px; padding: 0; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 14px; color: #adbac7; }
 .kv-line:last-child { border-bottom: none; }
-.kv-line span:last-child { font-family: Consolas, "Microsoft YaHei", monospace; font-size: 13.5px; display: inline-flex; align-items: center; justify-content: flex-end; white-space: nowrap; flex-shrink: 0; min-width: 112px; }
+.kv-line > span:last-child { font-family: Consolas, "Microsoft YaHei", monospace; font-size: 13.5px; display: inline-flex; align-items: center; justify-content: flex-end; white-space: nowrap; flex-shrink: 0; min-width: 112px; }
 #recheckEnvBtn { min-width: 78px; justify-content: center; }
 .env-badge { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 5px; margin-right: 6px; flex-shrink: 0; font-family: inherit; font-weight: 700; font-size: 15px; line-height: 1; }
 .env-badge-ok { background: rgba(52,211,153,0.15); color: #34d399; }
