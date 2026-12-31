@@ -253,7 +253,8 @@ const PAGE_TEST_SCRIPT = `(async function() {
   window.__sendFromExt({ type: 'itemStatus', id: item0.dataset.rowId, status: '' });
 
   // 运行环境卡片升级按钮：B 站模式只显示「升级 Lux」，点击发 upgradeTool 消息，升级完成后恢复
-  results.biliUpgradeBtnVisibleOnly = $('upgradeLuxBtn').style.display !== 'none' && $('upgradeGoBtn').style.display !== 'none' && $('upgradeYtDlpBtn').style.display === 'none' && $('upgradeFfmpegBtn').style.display === 'none' && $('upgradePythonBtn').style.display === 'none';
+  results.biliUpgradeBtnVisibleOnly = $('upgradeLuxBtn').style.display !== 'none' && $('upgradeGoBtn').style.display !== 'none' && $('upgradeYtDlpBtn').style.display === 'none' && $('upgradeFfmpegBtn').style.display === 'none' && $('upgradePythonBtn').style.display === 'none'
+    && document.querySelector('.tool-upgrade-btns').firstElementChild.id === 'upgradeGoBtn';
   results.goBtnLabelFollowsEnv = $('upgradeGoBtn').textContent === '升级 Go';
   window.__sendFromExt({ type: 'envStatus', env: { goInstalled: false, luxInstalled: true, luxVersion: 'v0.24.1' } });
   results.missingGoShowsInstallLabel = $('upgradeGoBtn').textContent === '安装 Go' && $('upgradeLuxBtn').textContent === '升级 Lux';
