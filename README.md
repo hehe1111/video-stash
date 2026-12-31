@@ -1,5 +1,7 @@
 # VideoStash 视频下载
 
+**中文** | [English](README.en.md)
+
 在 VS Code 内通过 CDP 自动抓取登录 Cookie，调用本机下载引擎（**B 站用 Go + Lux**，**YouTube 用 Python + yt-dlp**）严格串行保存视频的插件。全插件原生 ESM（ES Modules），无前端构建步骤。
 
 采用**平台适配器模式**：平台无关的全局串行队列内核 `DownloadRunner` 共用一套调度，B 站与 YouTube 的差异封装在各自的 Adapter 中。
