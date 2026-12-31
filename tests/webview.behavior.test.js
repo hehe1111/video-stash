@@ -429,6 +429,11 @@ const PAGE_TEST_SCRIPT = `(async function() {
   window.__sendFromExt({ type: 'envStatus', platform: 'youtube', env: { platform: 'youtube', pythonInstalled: true, pythonVersion: 'Python 3.13.0', ytDlpInstalled: true, ytDlpVersion: '2026.12.12', ffmpegInstalled: true, ffmpegVersion: '2024-11-28' } });
   window.__sendFromExt({ type: 'summary', platform: 'youtube', summary: { saved: true, length: 900 }, verify: { tested: true, ok: true } });
   results.youtubeEnvAndCookieRendered = $('stGo').textContent.includes('Python 3.13.0') && $('stLux').textContent.includes('2026.12.12') && $('stFfmpeg').className === 'ok';
+  // 超长无空格版本串自动折行且不溢出卡片右边界，标签不折行
+  window.__sendFromExt({ type: 'envStatus', platform: 'youtube', env: { platform: 'youtube', pythonInstalled: true, pythonVersion: 'Python 3.13.0', ytDlpInstalled: true, ytDlpVersion: '2026.12.12', ffmpegInstalled: true, ffmpegVersion: '2024-11-28-git-bc991ca048-full_build-www-gyan-dev-verylongsuffix' } });
+  const envCardBox = document.querySelector('.left-env-card').getBoundingClientRect();
+  results.ffmpegLongTextWrapsNoOverflow = $('stFfmpeg').getBoundingClientRect().right <= envCardBox.right - 4 && document.querySelector('#envRow3 > span:first-child').getBoundingClientRect().height < 24;
+  window.__sendFromExt({ type: 'envStatus', platform: 'youtube', env: { platform: 'youtube', pythonInstalled: true, pythonVersion: 'Python 3.13.0', ytDlpInstalled: true, ytDlpVersion: '2026.12.12', ffmpegInstalled: true, ffmpegVersion: '2024-11-28' } });
 
   const dirYtInput = $('dirPathInput');
   dirYtInput.value = 'D:/yt-videos';

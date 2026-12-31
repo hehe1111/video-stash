@@ -157,7 +157,7 @@ export function formatEnvRow2(platform, env) {
 
 export function formatEnvFfmpegLine(env) {
   return env && env.ffmpegInstalled
-    ? { text: (env.ffmpegVersion ? `已安装 (${env.ffmpegVersion})` : '已安装'), tone: 'ok' }
+    ? { text: (env.ffmpegVersion || '已安装'), tone: 'ok' }
     : { text: '未安装', tone: 'err' };
 }
 

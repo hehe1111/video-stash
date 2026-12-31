@@ -200,7 +200,7 @@ export function checkYoutubeEnvSync() {
     const r = tryExecSync(bin, ['-version'], 2500);
     if (r.ok) {
       ffmpegInstalled = true;
-      ffmpegVersion = (r.output.split(/\r?\n/)[0].match(/ffmpeg version \S+/) || ['ffmpeg'])[0].replace('ffmpeg version ', '');
+      ffmpegVersion = formatFfmpegVersion(r.output.split(/\r?\n/)[0]);
       break;
     }
   }
@@ -241,7 +241,7 @@ export async function checkYoutubeEnvAsync() {
     ytDlpBin: ytHit ? ytHit.c.bin : 'yt-dlp',
     ytDlpPrefix: ytHit ? ytHit.c.prefix : [],
     ffmpegInstalled: Boolean(ffHit),
-    ffmpegVersion: ffHit ? (ffHit.r.output.split(/\r?\n/)[0].match(/ffmpeg version \S+/) || ['ffmpeg'])[0].replace('ffmpeg version ', '') : '',
+    ffmpegVersion: ffHit ? formatFfmpegVersion(ffHit.r.output.split(/\r?\n/)[0]) : '',
   };
   return cachedYtEnv;
 }
@@ -249,6 +249,12 @@ export async function checkYoutubeEnvAsync() {
 export function getYtDlpRunSpec() {
   if (!cachedYtEnv.ytDlpInstalled) checkYoutubeEnvSync();
   return { bin: cachedYtEnv.ytDlpBin || 'yt-dlp', prefixArgs: cachedYtEnv.ytDlpPrefix || [] };
+}
+
+function formatFfmpegVersion(firstLine) {
+  const raw = (firstLine.match(/ffmpeg version (\S+)/i) || [])[1] || '';
+  // 提取简洁版本段（如 2024-11-28 或 7.1.1），不带冗长的 git 构建后缀，避免环境卡片溢出
+  return (raw.match(/^\d{4}-\d{2}-\d{2}|^\d+(?:\.\d+)+/) || [])[0] || raw.slice(0, 12);
 }
 
 export function getLuxBin() {
