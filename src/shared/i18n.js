@@ -220,6 +220,11 @@ const ZH = {
   'updater.wingetStage': '正在通过 winget 安装/升级 {label}（如出现 UAC 授权框请允许）…',
   'updater.wingetFail': '{label} winget 安装/升级未完成（code={code}）：{msg}。也可手动前往 {url} 安装',
   'updater.zipNoFfmpeg': '压缩包内未找到 bin/ffmpeg 目录结构',
+  'launcher.subtitle': 'B 站 + YouTube 双平台视频下载',
+  'launcher.desc': '主面板在编辑器标签页中运行。若面板未打开或已被关闭，点击下方按钮打开或切回主面板。',
+  'launcher.openBtn': '打开 / 定位下载面板',
+  'launcher.hint': '提示：点击左侧活动栏图标也会在切换到此侧栏时自动唤起主面板。',
+  'launcher.openedMsg': '✓ 已在主编辑区打开并定位下载面板',
 
   // CDP 登录流程文案
   'cdp.grabOk': '✅ 已通过 CDP 自动抓到登录 Cookie（共 {count} 个字段，含 {loginKey}{extra}），{tail}',
@@ -487,6 +492,11 @@ const EN = {
   'updater.wingetStage': 'Installing/upgrading {label} via winget (please allow any UAC prompt)…',
   'updater.wingetFail': '{label} winget install/upgrade did not complete (code={code}): {msg}. You can also install manually from {url}',
   'updater.zipNoFfmpeg': 'bin/ffmpeg directory structure not found inside ZIP',
+  'launcher.subtitle': 'Bilibili & YouTube Video Downloader',
+  'launcher.desc': 'The main panel runs in an editor tab. Click the button below to open or bring it to front anytime.',
+  'launcher.openBtn': 'Open / Focus Download Panel',
+  'launcher.hint': 'Tip: Clicking the Activity Bar icon also brings up the panel whenever this sidebar view becomes visible.',
+  'launcher.openedMsg': '✓ Download panel opened and focused in main editor',
 
   'cdp.grabOk': '✅ Grabbed login cookie via CDP ({count} fields, includes {loginKey}{extra}). {tail}',
   'cdp.grabVerifyPass': '{label} login verified!',

@@ -5,7 +5,7 @@
 - Node 内置模块导入建议写 `'node:fs'`、`'node:path'` 等；引入 VS Code API 统一写 `import * as vscode from 'vscode'`。
 
 ## 代码结构
-- **插件入口**：根目录 `extension.js`（薄入口，只导出 `activate` / `deactivate` 并装配 PanelController）。
+- **插件入口**：根目录 `extension.js`（薄入口，导出 `activate` / `deactivate` 并装配 `PanelController`；同时注册左侧活动栏 `videoStash.launcher` 启动视图——`src/extension/launcher-html.js` 生成中英双语 HTML，含显式「打开 / 定位下载面板」按钮，且通过 `onDidChangeVisibility` 在侧栏从隐藏变可见时再次唤起主面板，避免首次 resolve 后点图标不打开）。
 - **后端模块**（`src/extension/`）：
   - `env-check.js`：本机 Go / Lux（B 站）与 Python / yt-dlp / ffmpeg（YouTube）环境检测（同步与异步共用候选配置）。
   - `cookie-store.js`：SecretStorage 读写封装（`createCookieStore` 支持按平台 key 隔离，B 站 `bilibili.cookie`、YouTube `youtube.cookie`）、B 站 Cookie 摘要与 `nav` 验证。

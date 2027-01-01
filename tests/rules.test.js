@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as rules from '../src/webview/rules.js';
-import { setLang, t, getDictKeyMap } from '../src/shared/i18n.js';
+import { setLang, getLang, t, getDictKeyMap } from '../src/shared/i18n.js';
+import { renderLauncherHtml } from '../src/extension/launcher-html.js';
 
 // 1. B 站链接合法性
 assert.strictEqual(rules.isValidBiliUrl('https://www.bilibili.com/video/BV19uW76YE7B'), true);
@@ -137,5 +138,13 @@ assert.strictEqual(rules.computeLinksView([{ id: 'x', value: 'bad' }], { platfor
 assert.deepStrictEqual(rules.formatVerifyLine({ tested: true, ok: true }), { text: 'Logged in · Verified', tone: 'ok' });
 setLang('zh'); // 恢复默认中文，不影响其他测试
 assert.strictEqual(rules.formatVerifyLine({ tested: true, ok: true }).text, '已登录 · 验证有效');
+
+// 8. 左侧活动栏启动页：含打开按钮与双平台文案，不含 B 站专属标题，语言切换正确且不改变全局语言
+const zhLaunch = renderLauncherHtml({ lang: 'zh', nonce: 't1' });
+const enLaunch = renderLauncherHtml({ lang: 'en', nonce: 't2' });
+assert.ok(zhLaunch.includes('id="openPanelBtn"') && zhLaunch.includes('打开 / 定位下载面板'));
+assert.ok(zhLaunch.includes('B 站 + YouTube 双平台视频下载') && !zhLaunch.includes('B 站 Cookie'));
+assert.ok(enLaunch.includes('Open / Focus Download Panel') && enLaunch.includes('Bilibili & YouTube Video Downloader'));
+assert.strictEqual(getLang(), 'zh');
 
 console.log('rules.test.js (ESM): all unit tests passed');

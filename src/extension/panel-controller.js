@@ -309,6 +309,7 @@ export class PanelController {
         const next = msg.lang === 'en' ? 'en' : 'zh';
         setLang(next);
         await ctx.workspaceState.update('uiLanguage', getLang());
+        if (typeof this.onLangChanged === 'function') this.onLangChanged(getLang());
         this.post({ type: 'languageChanged', lang: getLang() });
         await this.pushSummary(this.platform);
       },

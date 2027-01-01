@@ -2,7 +2,7 @@
   "extension.displayName": "VideoStash Video Downloader",
   "extension.description": "Fetch cookies via CDP and download videos serially in VS Code with Lux (Bilibili) or yt-dlp (YouTube)",
   "command.open": "VideoStash: Open Download Page",
-  "view.launcher": "Download Launcher",
+  "view.launcher": "Downloads",
   "config.chromePath": "Chrome executable path (auto-detected when empty)",
   "config.cdpPort": "CDP remote debugging port for controlled Chrome",
   "config.luxPath": "Lux executable path (probes config, GOPATH, ~/go/bin, and system PATH when empty)",
